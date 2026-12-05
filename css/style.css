@@ -1,46 +1,130 @@
-body{
-    background-color: #333;
+:root {
+    --bg: #020503;
+    --trace: #38f57f;
+    --ink: #d7f5e2;
+    --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.cenHeader{
-    text-align: center;
-    color: white;
-    font-size: 40px;
-    padding: 15px;
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
 }
 
-.odd{
-    background-color: #333;
-    color: white;
-    padding: 15px;
-    text-align: center;
-    font-size: 20px;
+html,
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--mono);
 }
 
-/* Add a black background color to the top navigation */
-.topnav {
-    background-color: #333;
+/* ---- landing: the circuit tree ---- */
+
+/* The hero is tall so there is room to scroll; the stage stays pinned while the camera zooms. */
+.hero {
+    position: relative;
+    height: 400vh;
+}
+
+.stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
     overflow: hidden;
 }
-  
-/* Style the links inside the navigation bar */
-.topnav a {
-    float: left;
-    color: #f2f2f2;
-    text-align: left;
-    padding: 14px 16px;
-    text-decoration: none;
-    font-size: 17px;
+
+.stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
-/* Change the color of links on hover */
-.topnav a:hover {
-    background-color: #ddd;
-    color: black;
+.vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.7) 100%);
 }
 
-/* Add a color to the active/current link */
-.topnav a.active {
-    background-color: #04AA6D;
-    color: white;
+.wordmark {
+    position: fixed;
+    top: 22px;
+    left: 26px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--ink);
+    opacity: 0.85;
+}
+
+.wordmark-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--trace);
+    box-shadow: 0 0 10px var(--trace);
+    animation: blink 2.4s ease-in-out infinite;
+}
+
+.scroll-cue {
+    position: absolute;
+    right: 30px;
+    bottom: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: var(--ink);
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    pointer-events: none;
+}
+
+/* A short trace with a signal running down it. */
+.scroll-cue i {
+    position: relative;
+    width: 1.5px;
+    height: 38px;
+    background: rgba(56, 245, 127, 0.35);
+    overflow: hidden;
+}
+
+.scroll-cue i::after {
+    content: "";
+    position: absolute;
+    left: -1px;
+    width: 3.5px;
+    height: 12px;
+    border-radius: 2px;
+    background: #c8ffd9;
+    box-shadow: 0 0 8px var(--trace);
+    animation: signal 1.8s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+@keyframes signal {
+    from { top: -12px; }
+    to { top: 38px; }
+}
+
+@keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wordmark-dot,
+    .scroll-cue i::after {
+        animation: none;
+    }
 }
