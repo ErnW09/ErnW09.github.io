@@ -494,4 +494,47 @@
       pathTo,
     };
   };
+
+  Ygg.rng = mulberry32;
+
+  // ---- walking along polylines (used by every kind of signal pulse) -------------
+  const tmpA = [0, 0];
+  const tmpB = [0, 0];
+
+  Ygg.path = {
+    // Flat [x0, y0, x1, y1, ...] → { pts, cum (distance at each vertex), L }.
+    measure(flat) {
+      const n = flat.length / 2;
+      const pts = Float32Array.from(flat);
+      const cum = new Float32Array(n);
+      for (let k = 1; k < n; k++) {
+        cum[k] = cum[k - 1] + Math.hypot(pts[k * 2] - pts[k * 2 - 2], pts[k * 2 + 1] - pts[k * 2 - 1]);
+      }
+      return { pts, cum, L: cum[n - 1] };
+    },
+
+    // Writes the point `dist` along the path into out; returns the index of its segment's end.
+    pointAt(path, dist, out) {
+      const { pts, cum } = path;
+      let k = 1;
+      while (k < cum.length - 1 && cum[k] < dist) k++;
+      const seg = cum[k] - cum[k - 1] || 1;
+      const f = Math.min(1, Math.max(0, (dist - cum[k - 1]) / seg));
+      out[0] = pts[k * 2 - 2] + (pts[k * 2] - pts[k * 2 - 2]) * f;
+      out[1] = pts[k * 2 - 1] + (pts[k * 2 + 1] - pts[k * 2 - 1]) * f;
+      return k;
+    },
+
+    // Stroke the stretch of a path between two distances along it.
+    strokeRange(ctx, path, from, to) {
+      const k0 = Ygg.path.pointAt(path, from, tmpA);
+      const k1 = Ygg.path.pointAt(path, to, tmpB);
+      const pts = path.pts;
+      ctx.beginPath();
+      ctx.moveTo(tmpA[0], tmpA[1]);
+      for (let k = k0; k < k1; k++) ctx.lineTo(pts[k * 2], pts[k * 2 + 1]);
+      ctx.lineTo(tmpB[0], tmpB[1]);
+      ctx.stroke();
+    },
+  };
 })();

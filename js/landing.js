@@ -6,6 +6,9 @@
  *             camera moves or the tree is growing in
  *   #signals  everything that animates every frame (pulses, chip activity)
  *
+ * Zoomed out, the chip's panes show usage meters; zoomed in, they turn into dense
+ * circuitry (panes.js) and the five navigation panes light up their page name on hover.
+ *
  * The page chrome is a vim-style statusline showing mode, zoom and scroll position.
  *
  * Scroll progress 0 → 1 zooms from the whole tree to the chip package at ~2/3 of
@@ -87,6 +90,10 @@
   });
   Ygg.chip.setPins(tree.pinXs);
 
+  // Navigation panes and the page each one leads to.
+  const PAGES = { core0: 'Resume', core1: 'GitHub', core2: 'Blog', core3: 'WIP', io: 'Publications' };
+  Ygg.panes.build(PAGES);
+
   // ---- canvases ---------------------------------------------------------------
   const hero = document.getElementById('hero');
   const stage = hero.querySelector('.stage');
@@ -96,6 +103,7 @@
   const fctx = fxCv.getContext('2d');
   const status = {
     mode: document.getElementById('sl-mode'),
+    path: document.getElementById('sl-path'),
     hint: document.getElementById('sl-hint'),
     zoom: document.getElementById('sl-zoom'),
     pos: document.getElementById('sl-pos'),
@@ -147,6 +155,9 @@
     const k = s * dpr;
     ctx.setTransform(k, 0, 0, k, (vw * dpr) / 2, (vh * dpr) / 2);
   }
+
+  // How far the panes have turned from usage meters into circuitry (0..1).
+  const circuitry = (p) => smooth(Math.min(1, Math.max(0, (p - 0.35) / 0.35)));
 
   // Trace width in world units: a fixed physical width, but never thinner than ~1.1px.
   const traceWidth = (s) => Math.max(2.4, 1.1 / s);
@@ -261,8 +272,10 @@
     drawGrid(ctx, s, v);
     if (intro.reveal < Infinity) drawGrowing(ctx, s, intro.reveal);
     else drawSettled(ctx, s, v);
+    const c = circuitry(progress);
     ctx.globalAlpha = intro.chip;
-    Ygg.chip.draw(ctx, s);
+    Ygg.chip.draw(ctx, s, 1 - c);
+    Ygg.panes.drawStatic(ctx, s, c);
     ctx.globalAlpha = 1;
   }
 
@@ -323,31 +336,8 @@
     pulses.push({ path, pos: 0, speed: 0.85 + Math.random() * 0.4, kind: 'out', leaf });
   }
 
-  function pointAt(path, dist, out) {
-    const { pts, cum } = path;
-    let k = 1;
-    while (k < cum.length - 1 && cum[k] < dist) k++;
-    const seg = cum[k] - cum[k - 1] || 1;
-    const f = Math.min(1, Math.max(0, (dist - cum[k - 1]) / seg));
-    out[0] = pts[k * 2 - 2] + (pts[k * 2] - pts[k * 2 - 2]) * f;
-    out[1] = pts[k * 2 - 1] + (pts[k * 2 + 1] - pts[k * 2 - 1]) * f;
-    return k;
-  }
-
-  const tmpA = [0, 0];
+  const { pointAt, strokeRange } = Ygg.path;
   const tmpB = [0, 0];
-
-  // Stroke the stretch of a path between two distances along it.
-  function strokeRange(ctx, path, from, to) {
-    const k0 = pointAt(path, from, tmpA);
-    const k1 = pointAt(path, to, tmpB);
-    const pts = path.pts;
-    ctx.beginPath();
-    ctx.moveTo(tmpA[0], tmpA[1]);
-    for (let k = k0; k < k1; k++) ctx.lineTo(pts[k * 2], pts[k * 2 + 1]);
-    ctx.lineTo(tmpB[0], tmpB[1]);
-    ctx.stroke();
-  }
 
   // A packet: solid head with a stepped trail, like █▓▒░.
   const TRAIL = [1, 0.6, 0.35, 0.15];
@@ -444,7 +434,35 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    Ygg.chip.drawActivity(ctx);
+    const c = circuitry(progress);
+    Ygg.chip.drawActivity(ctx, 1 - c);
+    Ygg.panes.update(dt, c);
+    Ygg.panes.drawFx(ctx, s, c);
+  }
+
+  // ---- hover --------------------------------------------------------------------------
+  // The last pointer position; touch keeps it after lifting, so a tap lights a pane.
+  let pointer = null;
+  let hovered = null;
+  const setPointer = (e) => {
+    pointer = { x: e.clientX, y: e.clientY };
+  };
+  stage.addEventListener('pointermove', setPointer);
+  stage.addEventListener('pointerdown', setPointer);
+  stage.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') pointer = null;
+  });
+
+  function updateHover(s) {
+    let next = null;
+    if (pointer && circuitry(progress) > 0.6) {
+      const r = stage.getBoundingClientRect();
+      next = Ygg.panes.hit((pointer.x - r.left - vw / 2) / s, (pointer.y - r.top - vh / 2) / s);
+    }
+    if (next === hovered) return;
+    hovered = next;
+    Ygg.panes.setHover(hovered);
+    stage.style.cursor = hovered ? 'pointer' : '';
   }
 
   // ---- statusline -----------------------------------------------------------------------
@@ -456,6 +474,7 @@
   }
 
   function updateStatus(target, s) {
+    setText('path', status.path, hovered ? '~/' + hovered.label.toLowerCase() : '~/yggdrasil');
     const moving = Math.abs(target - progress) > 0.002;
     const mode = moving ? 'ZOOM' : 'NORMAL';
     if (shown.mode !== mode) document.body.dataset.mode = mode.toLowerCase();
@@ -491,6 +510,7 @@
       renderBase(s, intro);
       dirty = false;
     }
+    updateHover(s);
     renderFx(s, dt, now, intro);
 
     updateStatus(target, s);

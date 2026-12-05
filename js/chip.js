@@ -9,7 +9,10 @@
  *
  * draw()          static artwork (re-rendered only when the camera moves)
  * drawActivity()  btop-style meters for cores / memory / lanes / leads, every frame
- * panes           named pane rectangles, for anything that wants to hook into them
+ * panes           named pane rectangles with their content area and accent colour
+ *
+ * Both draw functions take `meters` (0..1): how much of the usage meters to show.
+ * They fade out as the camera closes in and panes.js takes over the pane interiors.
  */
 (function () {
   'use strict';
@@ -51,11 +54,19 @@
     return { x0: p.x + i + side, x1: p.x + p.w - i - side, y0: p.y + i + top, y1: p.y + p.h - i - bottom };
   };
 
+  // Content area (inside border and title) and colours, per pane.
+  const CONTENT = { core: [4.5, 4, 4], io: [4.5, 4, 3.5], hbm: [3.6, 3, 2.6] };
+  for (const p of PANES) {
+    p.content = inner(p, ...CONTENT[p.kind]);
+    p.accent = STYLE[p.kind].border;
+    p.fill = STYLE[p.kind].fill;
+  }
+
   // 3×3 core meters per compute pane.
   const CORES = [];
   for (const p of PANES) {
     if (p.kind !== 'core') continue;
-    const b = inner(p, 4.5, 4, 4);
+    const b = p.content;
     const gap = 2.5;
     const cw = (b.x1 - b.x0 - 2 * gap) / 3;
     const ch = (b.y1 - b.y0 - 2 * gap) / 3;
@@ -68,7 +79,7 @@
 
   // I/O pane: a row of SerDes lanes top and bottom, a throughput graph between.
   const IO = PANES.find((p) => p.kind === 'io');
-  const ioBox = inner(IO, 4.5, 4, 3.5);
+  const ioBox = IO.content;
   const LANES = [];
   {
     const gap = 2.5;
@@ -85,7 +96,7 @@
   const LAYERS = [];
   PANES.forEach((p, pi) => {
     if (p.kind !== 'hbm') return;
-    const b = inner(p, 3.6, 3, 2.6);
+    const b = p.content;
     const gap = 1.8;
     const h = (b.y1 - b.y0 - 3 * gap) / 4;
     for (let k = 0; k < 4; k++) LAYERS.push({ x: b.x0, y: b.y0 + k * (h + gap), w: b.x1 - b.x0, h, pane: pi });
@@ -145,8 +156,9 @@
     for (const c of list) ctx.fillRect(c.x, c.y, c.w, c.h);
   }
 
-  function draw(ctx, s) {
+  function draw(ctx, s, meters) {
     ctx.save();
+    const alpha = ctx.globalAlpha;
 
     // Leads, partly tucked under the package body.
     ctx.fillStyle = T.green;
@@ -166,11 +178,14 @@
     for (const p of PANES) pane(ctx, s, p, STYLE[p.kind], p.name);
 
     // Empty meters.
-    cells(ctx, CORES, T.bg1);
-    cells(ctx, LANES, T.bg1);
-    cells(ctx, LAYERS, T.bg1);
-    ctx.fillStyle = T.bg2;
-    ctx.fillRect(GRAPH.x0, GRAPH.y1 - 0.5, GRAPH.x1 - GRAPH.x0, 0.5);
+    if (meters > 0) {
+      ctx.globalAlpha = alpha * meters;
+      cells(ctx, CORES, T.bg1);
+      cells(ctx, LANES, T.bg1);
+      cells(ctx, LAYERS, T.bg1);
+      ctx.fillStyle = T.bg2;
+      ctx.fillRect(GRAPH.x0, GRAPH.y1 - 0.5, GRAPH.x1 - GRAPH.x0, 0.5);
+    }
 
     ctx.restore();
   }
@@ -248,8 +263,9 @@
   const eighths = (v) => Math.round(Math.min(1, v) * 8) / 8;
   const heat = (v) => (v > 0.82 ? T.red : v > 0.55 ? T.yellow : T.green);
 
-  function drawActivity(ctx) {
+  function drawActivity(ctx, meters) {
     ctx.save();
+    ctx.globalAlpha = meters;
 
     CORES.forEach((c, k) => {
       const v = eighths(coreLvl[k]);
@@ -277,6 +293,7 @@
       if (v) ctx.fillRect(GRAPH.x0 + k * bw + 0.4, GRAPH.y1 - gh * v, bw - 0.8, gh * v);
     }
 
+    ctx.globalAlpha = 1;
     for (const side of ['top', 'bottom']) {
       ctx.fillStyle = side === 'top' ? T.yellow : T.blue;
       pinLvl[side].forEach((a, k) => {
