@@ -6,6 +6,8 @@
  *             camera moves or the tree is growing in
  *   #signals  everything that animates every frame (pulses, chip activity)
  *
+ * The page chrome is a vim-style statusline showing mode, zoom and scroll position.
+ *
  * Scroll progress 0 → 1 zooms from the whole tree to the chip package at ~2/3 of
  * the viewport. Everything is vector geometry redrawn at the current zoom and
  * device pixel ratio, so it stays sharp at any scale.
@@ -14,15 +16,17 @@
   'use strict';
 
   const Ygg = window.Ygg;
+  const T = Ygg.theme;
   const options = Object.assign({ intro: true }, window.YggOptions || {});
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const COLOR = {
-    bg: '#020503',
-    trace: '#38f57f',
-    glowWide: 'rgba(56, 245, 127, 0.045)',
-    glow: 'rgba(56, 245, 127, 0.10)',
-    grid: 'rgba(56, 245, 127, 0.085)',
+    bg: T.bg0,
+    trace: T.green,
+    grid: T.bg3,
+    tip: T.fg,
+    pulseIn: T.blue,
+    pulseOut: T.yellow,
   };
 
   // ---- the tree -------------------------------------------------------------
@@ -90,7 +94,12 @@
   const fxCv = document.getElementById('signals');
   const bctx = baseCv.getContext('2d');
   const fctx = fxCv.getContext('2d');
-  const cue = document.getElementById('scroll-cue');
+  const status = {
+    mode: document.getElementById('sl-mode'),
+    hint: document.getElementById('sl-hint'),
+    zoom: document.getElementById('sl-zoom'),
+    pos: document.getElementById('sl-pos'),
+  };
 
   let vw = 1;
   let vh = 1;
@@ -154,24 +163,9 @@
     }
   }
 
-  function drawHalo(ctx) {
-    const g = ctx.createRadialGradient(0, 0, 40, 0, 0, 430);
-    g.addColorStop(0, 'rgba(56, 245, 127, 0.11)');
-    g.addColorStop(0.5, 'rgba(56, 245, 127, 0.035)');
-    g.addColorStop(1, 'rgba(56, 245, 127, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(-430, -430, 860, 860);
-  }
-
   function strokeTraces(ctx, lw, paths) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = COLOR.glowWide;
-    ctx.lineWidth = lw * 5;
-    for (const p of paths) ctx.stroke(p);
-    ctx.strokeStyle = COLOR.glow;
-    ctx.lineWidth = lw * 2.6;
-    for (const p of paths) ctx.stroke(p);
     ctx.strokeStyle = COLOR.trace;
     ctx.lineWidth = lw;
     for (const p of paths) ctx.stroke(p);
@@ -183,7 +177,7 @@
 
   function drawSettled(ctx, s, v) {
     const lw = traceWidth(s);
-    const m = lw * 3 + G;
+    const m = lw + G;
     const vis = tree.tiles.filter((t) => t.x1 + m >= v.x0 && t.x0 - m <= v.x1 && t.y1 + m >= v.y0 && t.y0 - m <= v.y1);
     strokeTraces(
       ctx,
@@ -265,7 +259,6 @@
     worldTransform(ctx, s);
     const v = viewRect(s);
     drawGrid(ctx, s, v);
-    drawHalo(ctx);
     if (intro.reveal < Infinity) drawGrowing(ctx, s, intro.reveal);
     else drawSettled(ctx, s, v);
     ctx.globalAlpha = intro.chip;
@@ -344,41 +337,40 @@
   const tmpA = [0, 0];
   const tmpB = [0, 0];
 
-  function drawPulse(ctx, p, lw, tail) {
-    const head = Math.min(p.pos, p.path.L);
-    const from = Math.max(0, head - tail);
-    if (head <= from) return;
-    const k0 = pointAt(p.path, from, tmpA);
-    const k1 = pointAt(p.path, head, tmpB);
-    const pts = p.path.pts;
+  // Stroke the stretch of a path between two distances along it.
+  function strokeRange(ctx, path, from, to) {
+    const k0 = pointAt(path, from, tmpA);
+    const k1 = pointAt(path, to, tmpB);
+    const pts = path.pts;
     ctx.beginPath();
     ctx.moveTo(tmpA[0], tmpA[1]);
     for (let k = k0; k < k1; k++) ctx.lineTo(pts[k * 2], pts[k * 2 + 1]);
     ctx.lineTo(tmpB[0], tmpB[1]);
-
-    const g = ctx.createLinearGradient(tmpA[0], tmpA[1], tmpB[0], tmpB[1]);
-    g.addColorStop(0, 'rgba(56, 245, 127, 0)');
-    g.addColorStop(1, 'rgba(120, 255, 170, 0.5)');
-    ctx.strokeStyle = g;
-    ctx.lineWidth = lw * 4.5;
     ctx.stroke();
-    const g2 = ctx.createLinearGradient(tmpA[0], tmpA[1], tmpB[0], tmpB[1]);
-    g2.addColorStop(0, 'rgba(220, 255, 235, 0)');
-    g2.addColorStop(1, 'rgba(235, 255, 242, 0.95)');
-    ctx.strokeStyle = g2;
-    ctx.lineWidth = lw * 1.2;
-    ctx.stroke();
+  }
 
-    // Head: a soft bloom with a bright core.
-    const bloom = ctx.createRadialGradient(tmpB[0], tmpB[1], 0, tmpB[0], tmpB[1], lw * 5);
-    bloom.addColorStop(0, 'rgba(150, 255, 190, 0.55)');
-    bloom.addColorStop(1, 'rgba(56, 245, 127, 0)');
-    ctx.fillStyle = bloom;
-    ctx.fillRect(tmpB[0] - lw * 5, tmpB[1] - lw * 5, lw * 10, lw * 10);
-    ctx.fillStyle = 'rgba(240, 255, 245, 0.95)';
-    ctx.beginPath();
-    ctx.arc(tmpB[0], tmpB[1], lw * 1.2, 0, Math.PI * 2);
-    ctx.fill();
+  // A packet: solid head with a stepped trail, like █▓▒░.
+  const TRAIL = [1, 0.6, 0.35, 0.15];
+  function drawPulse(ctx, p, lw, tail) {
+    const head = Math.min(p.pos, p.path.L);
+    const color = p.kind === 'in' ? COLOR.pulseIn : COLOR.pulseOut;
+    const step = tail / TRAIL.length;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw * 1.8;
+    for (let k = 0; k < TRAIL.length; k++) {
+      const to = head - k * step;
+      const from = Math.max(0, to - step);
+      if (to <= 0) break;
+      ctx.globalAlpha = TRAIL[k];
+      strokeRange(ctx, p.path, from, to);
+    }
+    ctx.globalAlpha = 1;
+    if (p.pos <= p.path.L) {
+      pointAt(p.path, head, tmpB);
+      const h = lw * 1.5;
+      ctx.fillStyle = color;
+      ctx.fillRect(tmpB[0] - h, tmpB[1] - h, 2 * h, 2 * h);
+    }
   }
 
   function updateSignals(dt, s, now) {
@@ -430,36 +422,47 @@
     const lw = traceWidth(s);
 
     if (!intro.done) {
-      // Bright growth tips while the tree draws itself.
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(200, 255, 220, 0.85)';
-      ctx.beginPath();
-      for (let k = 0; k < tips.length; k += 2) {
-        ctx.moveTo(tips[k] + lw * 1.4, tips[k + 1]);
-        ctx.arc(tips[k], tips[k + 1], lw * 1.4, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
+      // Cursor-like tips while the tree draws itself.
+      const h = lw * 1.2;
+      ctx.fillStyle = COLOR.tip;
+      for (let k = 0; k < tips.length; k += 2) ctx.fillRect(tips[k] - h, tips[k + 1] - h, 2 * h, 2 * h);
       return;
     }
 
     Ygg.chip.update(dt, reduceMotion ? 0.5 : 2.5);
     const tail = updateSignals(dt, s, now);
 
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
     for (const p of pulses) drawPulse(ctx, p, lw, tail);
     const r = padRadius(lw);
+    ctx.fillStyle = COLOR.pulseOut;
     for (const f of flashes) {
-      ctx.strokeStyle = 'rgba(190, 255, 215,' + (f.a * 0.9).toFixed(3) + ')';
-      ctx.lineWidth = lw * 1.2;
+      ctx.globalAlpha = Math.min(1, f.a * 1.5);
       ctx.beginPath();
-      ctx.arc(f.x, f.y, r * (1 + (1 - f.a) * 1.4), 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(f.x, f.y, r + lw * 0.45, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.globalAlpha = 1;
     Ygg.chip.drawActivity(ctx);
-    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ---- statusline -----------------------------------------------------------------------
+  const shown = {};
+  function setText(key, el, text) {
+    if (!el || shown[key] === text) return;
+    shown[key] = text;
+    el.textContent = text;
+  }
+
+  function updateStatus(target, s) {
+    const moving = Math.abs(target - progress) > 0.002;
+    const mode = moving ? 'ZOOM' : 'NORMAL';
+    if (shown.mode !== mode) document.body.dataset.mode = mode.toLowerCase();
+    setText('mode', status.mode, mode);
+    setText('zoom', status.zoom, (s / zoomAt(0)).toFixed(2) + 'x');
+    setText('pos', status.pos, progress < 0.005 ? 'Top' : progress > 0.995 ? 'Bot' : Math.round(progress * 100) + '%');
+    if (status.hint) status.hint.style.opacity = String(Math.max(0, 1 - progress * 25));
   }
 
   // ---- loop -----------------------------------------------------------------------------
@@ -490,7 +493,7 @@
     }
     renderFx(s, dt, now, intro);
 
-    if (cue) cue.style.opacity = String(Math.max(0, 1 - progress * 14) * (intro.done ? 1 : 0));
+    updateStatus(target, s);
   }
 
   function frame(now) {
@@ -503,6 +506,14 @@
   new ResizeObserver(() => {
     if (resize()) draw(performance.now());
   }).observe(stage);
+  // Pane titles are canvas text: repaint once the web font is in.
+  if (document.fonts && document.fonts.load) {
+    Promise.all(['700 10px "JetBrains Mono"', '400 10px "JetBrains Mono"'].map((f) => document.fonts.load(f)))
+      .then(() => {
+        dirty = true;
+      })
+      .catch(() => {});
+  }
   // First frame synchronously, so there is never a blank canvas.
   frame(performance.now());
 })();

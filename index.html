@@ -5,26 +5,33 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>ErnW09</title>
         <meta name="description" content="ErnW09: a circuit tree, from fan-in to fan-out.">
-        <meta name="theme-color" content="#020503">
+        <meta name="theme-color" content="#2D353B">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
         <link rel="stylesheet" href="css/style.css">
     </head>
-    <body>
-        <header class="wordmark"><span class="wordmark-dot" aria-hidden="true"></span>ErnW09</header>
-
+    <body data-mode="normal">
         <main>
             <section class="hero" id="hero" aria-label="A circuit tree with a chip package at its heart">
                 <div class="stage">
                     <canvas id="circuit" aria-hidden="true"></canvas>
                     <canvas id="signals" aria-hidden="true"></canvas>
-                    <div class="vignette" aria-hidden="true"></div>
-                    <div class="scroll-cue" id="scroll-cue" aria-hidden="true">
-                        <span>scroll</span>
-                        <i></i>
-                    </div>
                 </div>
             </section>
         </main>
 
+        <footer class="statusline">
+            <span class="sl-mode" id="sl-mode">NORMAL</span>
+            <span class="sl-name">ernw09</span>
+            <span class="sl-path">~/yggdrasil</span>
+            <span class="sl-fill"></span>
+            <span class="sl-hint" id="sl-hint">scroll ↓</span>
+            <span class="sl-zoom" id="sl-zoom">1.00x</span>
+            <span class="sl-pos" id="sl-pos">Top</span>
+        </footer>
+
+        <script src="js/theme.js" defer></script>
         <script src="js/circuit.js" defer></script>
         <script src="js/chip.js" defer></script>
         <script src="js/landing.js" defer></script>

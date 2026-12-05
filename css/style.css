@@ -1,8 +1,21 @@
+/* Everforest (dark, medium contrast); js/theme.js holds the same palette for the canvases. */
 :root {
-    --bg: #020503;
-    --trace: #38f57f;
-    --ink: #d7f5e2;
-    --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --bg-dim: #232A2E;
+    --bg0: #2D353B;
+    --bg1: #343F44;
+    --bg2: #3D484D;
+    --bg3: #475258;
+    --fg: #D3C6AA;
+    --red: #E67E80;
+    --yellow: #DBBC7F;
+    --green: #A7C080;
+    --aqua: #83C092;
+    --blue: #7FBBB3;
+    --grey0: #7A8478;
+    --grey1: #859289;
+
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --statusline-h: 26px;
 }
 
 *,
@@ -14,8 +27,8 @@
 html,
 body {
     margin: 0;
-    background: var(--bg);
-    color: var(--ink);
+    background: var(--bg0);
+    color: var(--fg);
     font-family: var(--mono);
 }
 
@@ -30,8 +43,8 @@ body {
 .stage {
     position: sticky;
     top: 0;
-    height: 100vh;
-    height: 100dvh;
+    height: calc(100vh - var(--statusline-h));
+    height: calc(100dvh - var(--statusline-h));
     overflow: hidden;
 }
 
@@ -43,88 +56,69 @@ body {
     display: block;
 }
 
-.vignette {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.7) 100%);
-}
+/* ---- statusline (lualine-style) ---- */
 
-.wordmark {
+.statusline {
     position: fixed;
-    top: 22px;
-    left: 26px;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 2;
     display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 13px;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: var(--ink);
-    opacity: 0.85;
-}
-
-.wordmark-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--trace);
-    box-shadow: 0 0 10px var(--trace);
-    animation: blink 2.4s ease-in-out infinite;
-}
-
-.scroll-cue {
-    position: absolute;
-    right: 30px;
-    bottom: 28px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    font-size: 11px;
-    letter-spacing: 0.35em;
-    text-transform: uppercase;
-    color: var(--ink);
-    opacity: 0;
-    transition: opacity 0.6s ease;
-    pointer-events: none;
-}
-
-/* A short trace with a signal running down it. */
-.scroll-cue i {
-    position: relative;
-    width: 1.5px;
-    height: 38px;
-    background: rgba(56, 245, 127, 0.35);
+    height: var(--statusline-h);
+    line-height: var(--statusline-h);
+    font-size: 12.5px;
+    white-space: nowrap;
     overflow: hidden;
+    background: var(--bg1);
+    color: var(--grey1);
 }
 
-.scroll-cue i::after {
-    content: "";
-    position: absolute;
-    left: -1px;
-    width: 3.5px;
-    height: 12px;
-    border-radius: 2px;
-    background: #c8ffd9;
-    box-shadow: 0 0 8px var(--trace);
-    animation: signal 1.8s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+.statusline > span {
+    padding: 0 12px;
 }
 
-@keyframes signal {
-    from { top: -12px; }
-    to { top: 38px; }
+.sl-mode,
+.sl-pos {
+    background: var(--green);
+    color: var(--bg0);
+    font-weight: 700;
+    transition: background-color 0.15s;
 }
 
-@keyframes blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.35; }
+.sl-mode {
+    min-width: 9ch;
+    text-align: center;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .wordmark-dot,
-    .scroll-cue i::after {
-        animation: none;
+.sl-pos {
+    min-width: 7ch;
+    text-align: center;
+}
+
+body[data-mode="zoom"] .sl-mode,
+body[data-mode="zoom"] .sl-pos {
+    background: var(--yellow);
+}
+
+.sl-name,
+.sl-zoom {
+    background: var(--bg3);
+    color: var(--fg);
+}
+
+.sl-fill {
+    flex: 1;
+    padding: 0 !important;
+}
+
+.sl-hint {
+    transition: opacity 0.3s;
+}
+
+@media (max-width: 560px) {
+    .sl-path,
+    .sl-zoom {
+        display: none;
     }
 }
