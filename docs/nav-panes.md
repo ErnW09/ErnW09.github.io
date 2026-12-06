@@ -222,3 +222,51 @@ All in `landing.js`:
   end of the hero (smoothly, unless reduced motion), so the lit pane is visible. That
   makes it the focus indicator. The nav is `position: fixed`, so the browser's own
   focus scrolling never fights this. Enter follows the link.
+- **Typing.** `/` then a page's name, from anywhere: see [Command line](#command-line).
+
+## Command line
+
+`js/cmdline.js` (`Ygg.cmdline`) is a vim-style command line for jumping straight to a
+page, without zooming in to its pane:
+
+```
+ blog            ~/blog                ← the matches, best first (vim's popup menu)
+ github          github.com/ErnW09 ↗
+ publications    ~/publications
+ COMMAND  ernw09  ~/blog                                       3.76x  Bot
+/b█                                                            ← the command line row
+```
+
+- **`/`** anywhere (outside a text field) opens a row below the statusline, as in vim,
+  and the mode reads `COMMAND`. Type a page's name and press **Enter**: `/resume`,
+  `/github`, `/publications`, `/blog`. GitHub opens in a new tab, the others open their
+  window, from the landing page or from inside another window.
+- **Matching** is forgiving and case-blind: the start of a name is enough (`/pub`), else
+  any part of it (`/hub`), else its letters in order (`/gh`). Ties keep pane order.
+- **A route can follow** a section's name: `/blog/hello-world` opens that post,
+  `/pub/my-paper` that paper ([routes](pages.md#routes)).
+- **The matches** are listed above the statusline, best first, with the typed letters
+  in green and where each goes on the right. The best one is highlighted, and its pane
+  lights up on the chip as you type (once zoomed in), like vim's incremental search.
+- **Tab** completes the highlighted name; Tab again, Shift-Tab or ↑↓ pick another.
+  The mouse can click one.
+- **Esc**, Ctrl-C, Ctrl-[ or Backspace on an empty line cancel and give focus back.
+  Ctrl-U clears the line. A click outside closes it too.
+- **No match**: Enter shows vim's `E486: Pattern not found: …` in red in the command
+  line row, until the next key, click or 3 seconds.
+- **Touch screens** (no hover) get a `/` button in the statusline instead. A tap opens
+  the list without the on-screen keyboard (tap the row to type), and a page is one tap
+  away. There the row opens *above* the statusline, so the button stays under the finger
+  and a second tap closes it.
+
+The pages are the nav panes that have an `href`, in pane order, named by their
+lower-cased label. `landing.js` publishes them as `Ygg.landing.pages`, so a new pane
+link is a new command with no change here. `Ygg.landing.preview(pane)` lights a pane for
+the incremental search (`updateHover` treats it like keyboard focus), and
+`Ygg.pages.open(hash)` opens a route. The statusline shows `COMMAND` while
+`Ygg.cmdline.active()` is true.
+
+The input is an ARIA combobox (`aria-activedescendant` names the highlighted option),
+and its keys never reach the windows' own key handler, so typing `q` or `h` doesn't
+close a window. Browsers reserve some shortcuts: Ctrl-W still closes the tab and Ctrl-N
+opens a window.

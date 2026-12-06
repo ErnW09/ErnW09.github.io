@@ -2,11 +2,12 @@
 
 [← Docs index](README.md)
 
-Clicking a lit navigation pane follows its link (see [nav-panes.md](nav-panes.md#navigation)).
+Clicking a lit navigation pane follows its link (see [nav-panes.md](nav-panes.md#navigation)),
+and so does typing `/` and its name anywhere on the site ([the command line](nav-panes.md#command-line)).
 GitHub opens in a new tab; Resume, Publications and Blog open a **window**: a TUI pane
 floating over the scene. `js/pages.js` owns the windows, `js/markdown.js` renders blog
-posts, and everything they show comes from files under `content/`, so adding a paper or
-a post never needs a code change.
+posts, PDF.js (vendored in `vendor/pdfjs/`) draws PDFs, and everything they show comes
+from files under `content/`, so adding a paper or a post never needs a code change.
 
 ## Adding content
 
@@ -76,8 +77,8 @@ the browser's back button closes it:
 
 Any `<a href="#/…">` on the page opens a window (a document-level click handler in
 `pages.js` turns it into `history.pushState`), so a Markdown post can link to another
-window too. Unknown sections are ignored; an unknown id shows a "nothing called …"
-message.
+window too. The command line takes the same paths: `/blog/hello-world`. Unknown sections
+are ignored; an unknown id shows a "nothing called …" message.
 
 ### History
 
@@ -93,13 +94,13 @@ message.
 ## The window
 
 ```
- ┌ .win: flat bg-dim fill ─────────────────────────────────────────┐
- │ ╭─[←]─ publications › Paper title ──────────────────────────╮   │  .win-head on the border
- │ │                                                           │   │
- │ │  .win-body: list, PDF frame, post or message (scrolls)    │   │
- │ │                                                           │   │
- │ ╰──────────────────────── ISCA 2026 · 2026-03 ─ open x.pdf ↗╯   │  .win-foot on the border
- └─────────────────────────────────────────────────────────────────┘
+ ┌ .win: flat bg-dim fill ───────────────────────────────────────────┐
+ │ ╭─[←]─ publications › Paper title ────────────────────────────╮   │  .win-head on the border
+ │ │                                                             │   │
+ │ │  .win-body: list, PDF pages, post or message (scrolls)      │   │
+ │ │                                                             │   │
+ │ ╰───── ISCA 2026 · 2026-03 ─ p 1/3 [−] 120% [+] ─ open x.pdf ↗╯   │  .win-foot on the border
+ └───────────────────────────────────────────────────────────────────┘
 ```
 
 The markup lives in `index.html` (`#overlay` → `.win` → `.win-frame`), and its anatomy is
@@ -111,7 +112,7 @@ focus it inverts to the accent colour.
 | Part | Content |
 | --- | --- |
 | Title | Section, then `›` and the entry's title; ellipsised when long |
-| Footer | List: count and key hints. PDF: venue · date (papers) and an "open … ↗" link to the raw file. Post: key hints. Key hints are hidden on devices without hover |
+| Footer | List: count and key hints. PDF: venue · date (papers), page and zoom (`p 1/3 [−] 120% [+]`), an "open … ↗" link to the raw file and key hints. Post: key hints. Key hints are hidden on devices without hover and under 720px; under 560px the venue and file name go too ("open ↗") |
 | Accent | The colour of the pane it came from: green for Resume and Blog (cores), blue for Publications (`io`) |
 | Statusline | `#sl-path` shows the route as a path, e.g. `~/blog/hello-world` (`Ygg.pages.path()`) |
 
@@ -121,7 +122,7 @@ While a window is open:
 - `<html class="win-open">` sets `overflow: hidden`, so the page can't scroll (and so the
   camera can't zoom);
 - `<main>` is `inert`, so focus stays in the window;
-- focus moves into the window: to the selected row in a list, the scrollable body for a
+- focus moves into the window: to the selected row in a list, the scrolling area of a
   post or PDF, and the return button for messages. On close it goes back to whatever
   had it before, such as a nav link.
 
@@ -138,15 +139,34 @@ highlight. Opening a list selects the newest entry, or the one you just came bac
 
 ### PDFs
 
-PDFs use the browser's own viewer in an `<iframe>` (`#view=FitH&zoom=page-width&pagemode=none&navpanes=0`
-asks Chrome and Firefox to fit the page width with the sidebar closed). This keeps the
-site free of dependencies, and keeps text selectable and links in the PDF clickable.
+PDFs are drawn by [PDF.js](https://github.com/mozilla/pdf.js) (Mozilla, Apache-2.0),
+vendored in `vendor/pdfjs/`; its README there gives the version and how to update it.
+The pages sit straight on the window's fill, a gap apart, and look the same in every
+browser and on phones. Text stays selectable and links stay clickable.
 
-- Before showing the frame, a `HEAD` request checks the file exists; a 404 shows
-  `…: not found` instead of the host's error page inside the frame.
-- Browsers that can't show PDFs inline (`navigator.pdfViewerEnabled === false`, e.g.
-  Chrome on Android) get an "open … ↗" link instead of an empty frame.
-- The footer always links the raw file, for downloading or full-screen reading.
+- **Loaded on first use.** The first PDF window fetches the library, its worker and its
+  stylesheet (about 660 KB gzipped in all), so the landing page never pays for them. The
+  stylesheet goes in before `css/style.css`, so the site's rules win. One worker serves
+  every document.
+- **The viewer** is PDF.js's `PDFViewer` component, inside `<div class="pdf">` (which
+  PDF.js requires to be absolutely positioned). It renders only the pages near the view,
+  each with a text layer (selection, find in page) and a link layer.
+- **Zoom.** Pages fit the window's width, up to 125% (PDF.js's `auto`), and keep fitting
+  as the window resizes until you zoom by hand: `+` / `-`, the footer's `[−]` `[+]`
+  buttons, or Ctrl + wheel (and trackpad pinches, which arrive as Ctrl + wheel). `0`, or
+  clicking the percentage, fits the width again.
+- **Links.** Web links open in a new tab, `mailto:` links open the mail app, and links
+  within the PDF (contents, references) scroll to their target.
+- **Loading and errors.** Loading shows progress. A missing file, a file that isn't a PDF
+  and a password-protected PDF each get a one-line message.
+- **Fallback.** If PDF.js can't run (a browser too old even for its legacy build, or its
+  files failed to load), the browser's own viewer is used in an `<iframe>`, after a
+  `HEAD` request checks the file exists. Browsers without one
+  (`navigator.pdfViewerEnabled === false`) get an "open … ↗" link.
+- The footer always links the raw file, for downloading, printing or full-screen reading.
+- Not vendored: PDF.js's CJK character maps. A PDF with CJK text in fonts it doesn't
+  embed would need them (copy `cmaps/` from the package and pass `cMapUrl` to
+  `getDocument` in `showPdf`).
 
 ### Posts
 
@@ -167,15 +187,17 @@ The Markdown file is fetched and rendered by `Ygg.markdown` into `<article class
 
 ### Keys
 
-| Key | List | Post | PDF / message |
-| --- | --- | --- | --- |
-| `Esc` `q` `h` | close | back to list | back |
-| `↑` `↓` / `k` `j` | move selection | scroll | |
-| `g` `G` / `Home` `End` | first / last | top / bottom | |
-| `Enter` `l` | open | | |
+| Key | List | Post | PDF | Message |
+| --- | --- | --- | --- | --- |
+| `Esc` `q` `h` | close | back to list | back | back |
+| `↑` `↓` / `k` `j` | move selection | scroll | scroll | |
+| `g` `G` / `Home` `End` | first / last | top / bottom | top / bottom | |
+| `Enter` `l` | open | | | |
+| `+` `=` / `-` / `0` | | | zoom in / out / fit width | |
 
-Keys are ignored while Ctrl, Alt or Meta is held, so browser shortcuts still work. While
-focus is inside the PDF viewer the viewer gets the keys, so use the return button there.
+Space and Page Up / Down scroll posts and PDFs as usual, and `/` opens the
+[command line](nav-panes.md#command-line) from anywhere. Keys are ignored while Ctrl,
+Alt or Meta is held, so browser shortcuts still work, and while typing in a text field.
 
 ## Markdown support
 
@@ -219,3 +241,4 @@ Everyday writing renders the same.
   and `pdf`.
 - **Restyle windows**: the "windows", "lists", "PDF" and "Markdown posts" sections of
   `css/style.css`. Accents are set through `--accent` from `data-accent` on `.win`.
+- **Update PDF.js**: follow `vendor/pdfjs/README.md`.

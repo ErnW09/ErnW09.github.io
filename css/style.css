@@ -20,6 +20,8 @@
 
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --statusline-h: 26px;
+
+    color-scheme: dark;
 }
 
 *,
@@ -123,6 +125,11 @@ body[data-mode="zoom"] .sl-pos {
     background: var(--yellow);
 }
 
+body[data-mode="command"] .sl-mode,
+body[data-mode="command"] .sl-pos {
+    background: var(--aqua);
+}
+
 .sl-name,
 .sl-zoom {
     background: var(--bg3);
@@ -138,10 +145,186 @@ body[data-mode="zoom"] .sl-pos {
     transition: opacity 0.3s;
 }
 
+/* Opens the command line where there is no "/" key (touch screens; see below). */
+.sl-cmd {
+    display: none;
+    flex: none;
+    min-width: 40px;
+    margin: 0;
+    padding: 0 12px;
+    border: 0;
+    background: var(--bg3);
+    color: var(--fg);
+    font: 700 14px/var(--statusline-h) var(--mono);
+    cursor: pointer;
+}
+
+.sl-cmd[aria-expanded="true"] {
+    background: var(--aqua);
+    color: var(--bg0);
+}
+
 @media (max-width: 560px) {
     .sl-path,
     .sl-zoom {
         display: none;
+    }
+}
+
+@media (hover: none) {
+    .sl-cmd {
+        display: block;
+    }
+
+    .sl-hint-cmd {
+        display: none;
+    }
+}
+
+/* ---- command line (cmdline.js): a row below the statusline, as in vim ---- */
+
+.cmdline {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+    display: none;
+    height: var(--statusline-h);
+    background: var(--bg0);
+    color: var(--fg);
+    font-size: 13px;
+    line-height: var(--statusline-h);
+}
+
+html.cmd-open .cmdline,
+html.cmd-note .cmdline {
+    display: block;
+}
+
+/* The statusline, and any window, move up a row to make room. */
+html.cmd-open .statusline,
+html.cmd-note .statusline {
+    bottom: var(--statusline-h);
+}
+
+html.cmd-open .overlay,
+html.cmd-note .overlay {
+    bottom: calc(2 * var(--statusline-h));
+}
+
+.cmd-row {
+    display: flex;
+    height: 100%;
+    padding: 0 1ch;
+}
+
+html.cmd-note .cmd-row {
+    display: none;
+}
+
+.cmd-input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    caret-color: var(--fg);
+    caret-shape: block;
+}
+
+.cmd-msg {
+    display: none;
+    margin: 0;
+    padding: 0 1ch;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+html.cmd-note .cmd-msg {
+    display: block;
+}
+
+.cmd-msg.err {
+    color: var(--red);
+}
+
+/* The matches, as vim's popup menu, just above the statusline. */
+.cmd-menu {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + var(--statusline-h));
+    min-width: 34ch;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--bg2);
+}
+
+.cmd-menu[hidden] {
+    display: none;
+}
+
+.cmd-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 3ch;
+    padding: 0 1ch;
+    line-height: 22px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.cmd-item:hover {
+    background: var(--bg3);
+}
+
+.cmd-item[aria-selected="true"] {
+    background: var(--green);
+    color: var(--bg0);
+}
+
+.cmd-name b {
+    color: var(--green);
+}
+
+.cmd-dest {
+    color: var(--grey1);
+}
+
+.cmd-item[aria-selected="true"] :is(.cmd-name b, .cmd-dest) {
+    color: inherit;
+}
+
+@media (hover: none) {
+    /* On touch screens the row opens above the statusline instead, so the "/" button
+       stays under the finger and a second tap closes it. */
+    html.cmd-open .statusline,
+    html.cmd-note .statusline {
+        bottom: 0;
+    }
+
+    .cmdline {
+        bottom: var(--statusline-h);
+        border-top: 1px solid var(--bg2);
+    }
+
+    .cmd-menu {
+        bottom: 100%;
+    }
+
+    /* Room for fingers; 16px stops iOS zooming in on the field. */
+    .cmd-item {
+        line-height: 40px;
+    }
+
+    .cmd-input {
+        font-size: 16px;
     }
 }
 
@@ -286,6 +469,7 @@ body[data-mode="zoom"] .sl-pos {
 }
 
 .win-body {
+    position: relative;
     flex: 1;
     min-height: 0;
     margin: 18px 4px 16px;
@@ -315,9 +499,29 @@ body[data-mode="zoom"] .sl-pos {
     color: var(--accent);
 }
 
+/* The footer's first item gives way when space is short. */
+.win-foot .foot-info {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* No keyboard, no key hints. */
 @media (hover: none) {
     .win-foot .keys {
+        display: none;
+    }
+}
+
+@media (max-width: 720px) {
+    .win-foot .keys {
+        display: none;
+    }
+}
+
+@media (max-width: 560px) {
+    .win-foot :is(.foot-info, .foot-file) {
         display: none;
     }
 }
@@ -471,9 +675,85 @@ a.row:focus .c-title {
     }
 }
 
-/* ---- PDF ---- */
+/* ---- PDF (pages.js): PDF.js draws the pages; vendor/pdfjs/pdf_viewer.css lays them out ---- */
 
+/* The scrolling container: PDF.js requires it to be absolutely positioned. */
 .pdf {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    outline: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg3) transparent;
+}
+
+/* Pages sit straight on the window's fill, a gap apart: no frames or shadows. */
+.pdf .pdfViewer {
+    --page-margin: 0 auto 14px;
+    --page-border: none;
+}
+
+/* A quiet note while a page renders, instead of PDF.js's spinner image. */
+.pdfViewer .page.loadingIcon::after {
+    content: "rendering…";
+    padding-top: 48px;
+    background: none;
+    color: var(--grey0);
+    font: 13px var(--mono);
+    text-align: center;
+}
+
+/* Links in the PDF light up in the window's accent. */
+.annotationLayer :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton):not(.hasBorder) > a:hover {
+    background-color: var(--accent);
+}
+
+.annotationLayer .linkAnnotation.hasBorder:hover {
+    background-color: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/* Page and zoom in the footer: "p 1/3 [−] 120% [+]"; the buttons are for touch and mouse. */
+.pdf-zooms {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.pdf-page {
+    margin-right: 1ch;
+}
+
+.pdf-zoom {
+    height: 16px;
+    min-width: 18px;
+    margin: 0;
+    padding: 0 3px;
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    line-height: 14px;
+    cursor: pointer;
+}
+
+/* The zoom level: resets to fitting the width. */
+.pdf-zoom:nth-of-type(2) {
+    min-width: 5ch;
+    border-color: transparent;
+    color: var(--fg);
+}
+
+.pdf-zoom:hover,
+.pdf-zoom:focus-visible {
+    background: var(--accent);
+    color: var(--bg-dim);
+    outline: none;
+}
+
+/* Without PDF.js (see pages.js), the browser's own viewer. */
+.pdf-frame {
     display: block;
     width: 100%;
     height: 100%;

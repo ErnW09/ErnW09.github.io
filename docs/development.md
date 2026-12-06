@@ -56,8 +56,9 @@ live outside the repository (or in another branch).
 | Final zoom | Scroll to the bottom; the statusline shows `Bot` |
 | Boards and hover | Scroll past ~70% (statusline position ≥ `70%`) and hover a core or I/O pane |
 | Mobile | DevTools device mode; tap a pane to light it, tap again to open it |
-| A window | Open the page with its route, e.g. `http://localhost:8000/#/blog` or `#/publications/<id>` ([pages.md](pages.md#routes)) |
-| Phones without an inline PDF viewer | In the console: `Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => false })`, then open a PDF window |
+| A window | Open the page with its route, e.g. `http://localhost:8000/#/blog` or `#/publications/<id>` ([pages.md](pages.md#routes)), or type `/blog` |
+| The command line on touch | DevTools device mode (with touch): the `/` button appears in the statusline |
+| The PDF fallback (no PDF.js) | In a test copy, rename `vendor/pdfjs/pdf.min.mjs`, then open a PDF window: the browser's own viewer appears. Add `Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => false })` in the console first to see the "open ↗" link instead |
 
 ### Headless screenshots
 
@@ -90,6 +91,15 @@ Things to know:
   hundred times. To simulate a hover, dispatch
   `new PointerEvent('pointermove', { clientX, clientY, bubbles: true })` on `.stage` first.
 - Use absolute paths for `--screenshot` and `--profile`.
+- PDFs render after `load`, so they miss the shot. To capture one, delay `load` in a
+  test copy, e.g. with an `<img>` served by a local endpoint that answers after a few
+  seconds.
+
+Headless Chrome, driven through the DevTools protocol, can test interaction (keys,
+clicks, taps). It reports `(hover: none)` like a phone, so key hints hide and the `/`
+button shows. Start it with
+`--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4`
+to get a desktop.
 
 ## Common tasks
 
@@ -100,9 +110,10 @@ Things to know:
 | Change when boards replace meters | `circuitry()` in `landing.js` | Currently 35% → 70% of progress |
 | Different tree / density | Seeds and parameters in `landing.js` | [circuit-tree.md](circuit-tree.md#parameter-reference) |
 | Add a paper / post, update the resume | `content/` | One CSV row per entry: [pages.md](pages.md#adding-content) |
-| Rename / add a page, change a link | `PAGES` in `landing.js` | Letter set and length limits: [nav-panes.md](nav-panes.md#recipes) |
+| Rename / add a page, change a link | `PAGES` in `landing.js` | Letter set and length limits: [nav-panes.md](nav-panes.md#recipes). The command line picks it up too |
 | Move content folders, add a section | `SECTIONS` in `pages.js` | [pages.md](pages.md#recipes) |
 | Restyle windows, lists or posts | "windows" and below in `css/style.css` | [pages.md](pages.md#the-window) |
+| Update PDF.js | `vendor/pdfjs/` | Steps in its README |
 | Restyle panes | `STYLE` in `chip.js` | [chip-package.md](chip-package.md#styles) |
 | Change colours | `js/theme.js` **and** `:root` in `css/style.css` | [theme.md](theme.md#palette) |
 | Make names more / less hidden | Camouflage knobs in `panes.js` | [nav-panes.md](nav-panes.md#camouflage) |
@@ -127,10 +138,13 @@ When adding drawing code:
 
 - **WIP has no destination.** Its name lights up, but it is not a link until `core3`
   gets an `href` in `PAGES`.
-- **PDFs on phones.** Inline PDFs rely on the browser's viewer. Chrome on Android has
-  none, so it gets an "open ↗" link to the file instead, and iOS Safari's inline viewer
-  is basic. Rendering pages with PDF.js would look the same everywhere, at the cost of a
-  ~1 MB dependency and of rebuilding text selection and links.
+- **PDF.js weight.** The first PDF window downloads about 660 KB (gzipped) of PDF.js; it
+  is cached after that. The vendored copy is the legacy build, for older browsers; the
+  modern build would save ~70 KB but needs current browsers.
+- **No pinch-zoom inside PDFs on phones.** A pinch zooms the whole page, as the browser
+  does. Use the footer's `[−]` `[+]` to re-render the pages larger and sharper.
+- **PDF text search.** The browser's find in page only sees pages PDF.js has rendered
+  (those near the view). There is no PDF-wide search.
 - **Markdown subset.** Posts can't use raw HTML, footnotes or math, and code isn't
   syntax-highlighted ([pages.md](pages.md#markdown-support)).
 - **Content after the hero.** The page currently ends at the final zoom; new sections

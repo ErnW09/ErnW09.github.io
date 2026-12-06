@@ -10,7 +10,8 @@
  * circuitry (panes.js) and the five navigation panes light up their page name on hover.
  * Clicking a lit pane follows its link: a window (pages.js) or an external site.
  *
- * The page chrome is a vim-style statusline showing mode, zoom and scroll position.
+ * The page chrome is a vim-style statusline showing mode, zoom and scroll position. The
+ * "/" command line (cmdline.js) jumps to the same pages by name.
  *
  * Scroll progress 0 → 1 zooms from the whole tree to the chip package at ~2/3 of
  * the viewport. Everything is vector geometry redrawn at the current zoom and
@@ -455,6 +456,7 @@
   let pointer = null;
   let hovered = null;
   let focused = null; // board whose link has keyboard focus
+  let previewed = null; // board the command line's best match points at
   let downLit = null; // the board that was lit when the current press began
   let downTouch = false;
   const setPointer = (e) => {
@@ -479,7 +481,7 @@
 
   function updateHover(s) {
     let next = pointer ? boardAt(pointer.x, pointer.y, s) : null;
-    if (!next && focused && circuitry(progress) > 0.6) next = focused;
+    if (!next && circuitry(progress) > 0.6) next = focused || previewed;
     if (next === hovered) return;
     hovered = next;
     Ygg.panes.setHover(hovered);
@@ -522,6 +524,17 @@
     if (link) link.click();
   });
 
+  // For the command line (cmdline.js): the panes that lead somewhere, in pane order, and
+  // a way to light one while its name is being typed, like vim's incremental search.
+  Ygg.landing = {
+    pages: Object.keys(PAGES)
+      .filter((name) => PAGES[name].href)
+      .map((name) => ({ pane: name, label: PAGES[name].label, href: PAGES[name].href })),
+    preview(pane) {
+      previewed = pane ? Ygg.panes.board(pane) : null;
+    },
+  };
+
   // ---- statusline -----------------------------------------------------------------------
   const shown = {};
   function setText(key, el, text) {
@@ -534,7 +547,7 @@
     const page = Ygg.pages && Ygg.pages.path();
     setText('path', status.path, page || (hovered ? '~/' + hovered.label.toLowerCase() : '~/yggdrasil'));
     const moving = Math.abs(target - progress) > 0.002;
-    const mode = moving ? 'ZOOM' : 'NORMAL';
+    const mode = Ygg.cmdline && Ygg.cmdline.active() ? 'COMMAND' : moving ? 'ZOOM' : 'NORMAL';
     if (shown.mode !== mode) document.body.dataset.mode = mode.toLowerCase();
     setText('mode', status.mode, mode);
     setText('zoom', status.zoom, (s / zoomAt(0)).toFixed(2) + 'x');

@@ -17,20 +17,20 @@ Defined twice, and the two copies must be kept in sync:
 | Name | Hex | Used for |
 | --- | --- | --- |
 | `bgDim` | `#232A2E` | Pane fills (cores, io, HBM) |
-| `bg0` | `#2D353B` | Page / canvas background; pad centres |
+| `bg0` | `#2D353B` | Page / canvas background; pad centres; command line row |
 | `bg1` | `#343F44` | Statusline bar; empty meter tracks |
-| `bg2` | `#3D484D` | Package frame; graph baseline |
+| `bg2` | `#3D484D` | Package frame; graph baseline; command line menu |
 | `bg3` | `#475258` | Background dot grid; statusline name/zoom segments |
 | `bg4` | `#4F585E` | Block-quote bar in posts |
 | `bg5` | `#56635F` | (available) |
 | `bgGreen` | `#425047` | Substrate pane fill |
 | `bgRed`, `bgYellow`, `bgBlue` | `#514045`, `#4D4C43`, `#3A515D` | (available) |
 | `fg` | `#D3C6AA` | Body text; substrate title; intro growth tips; statusline name and zoom segments |
-| `green` | `#A7C080` | **Tree traces and pads**, leads, core panes, cool meter level, statusline `NORMAL`; Resume and Blog windows; inline code |
+| `green` | `#A7C080` | **Tree traces and pads**, leads, core panes, cool meter level, statusline `NORMAL`; Resume and Blog windows; inline code; the selected command line match and typed letters |
 | `yellow` | `#DBBC7F` | Outbound (fan-out) pulses, leaf flashes, HBM panes and layer meters, warm meter level, lit top leads, statusline `ZOOM`; `###` headings |
 | `blue` | `#7FBBB3` | Inbound (fan-in) pulses, I/O pane, I/O lanes, lit bottom leads; Publications window; links in posts |
-| `aqua` | `#83C092` | I/O throughput graph; hovered links in posts |
-| `red` | `#E67E80` | Hot core-meter level (> 0.82); `#` headings; window error messages |
+| `aqua` | `#83C092` | I/O throughput graph; hovered links in posts; statusline `COMMAND` |
+| `red` | `#E67E80` | Hot core-meter level (> 0.82); `#` headings; window error messages; `E486` in the command line |
 | `orange`, `purple` | `#E69875`, `#D699B6` | `##` and `######` headings in posts |
 | `grey0` | `#7A8478` | Package frame edge; list column headers; heading `#` markers |
 | `grey1` | `#859289` | Substrate border; footer label `ygg-01`; statusline secondary text; window footers; list dates |
@@ -80,6 +80,7 @@ Use these when adding UI, so new pieces match:
 | Square pads in dense areas, ring pads in the open tree | Boards vs tree |
 | Lower-case, terse labels (`core0`, `io`, `m12`, `~/resume`) | Pane titles, statusline |
 | Mode-coloured status segments | Statusline |
+| vim's command line: `/` opens a row under the statusline, with a popup menu of matches above it (Everforest's `Pmenu` `bg2` and `PmenuSel` green) and vim's error codes | Command line ([nav-panes.md](nav-panes.md#command-line)) |
 | Respect `prefers-reduced-motion` | Intro, zoom easing, pulse counts |
 
 ## Statusline
@@ -88,22 +89,27 @@ A fixed bar at the bottom (`--statusline-h: 26px`), styled like lualine with Eve
 colours:
 
 ```
- NORMAL  ernw09  ~/yggdrasil                                   scroll ↓  1.00x  Top
-└──a───┘└──b───┘└────c──────┘                                 └ hint ┘└zoom┘└─z─┘
+ NORMAL  ernw09  ~/yggdrasil                  scroll ↓ · / to jump  1.00x  Top
+└──a───┘└──b───┘└────c──────┘                └──────── hint ──────┘└zoom┘└─z─┘
 ```
 
 | Segment | Element | Style | Content |
 | --- | --- | --- | --- |
-| a | `#sl-mode` | `green` bg, `bg0` bold text; **yellow** while zooming | `NORMAL` / `ZOOM` |
+| a | `#sl-mode` | `green` bg, `bg0` bold text; **yellow** while zooming; **aqua** while the command line is open | `NORMAL` / `ZOOM` / `COMMAND` |
 | b | `.sl-name` | `bg3` bg, `fg` text | `ernw09` |
 | c | `#sl-path` | `bg1`, `grey1` text | The open window's route (`~/blog/<id>`); else `~/<page>` while hovering a nav pane; else `~/yggdrasil` |
 | (fill) | `.sl-fill` | `bg1` | flexible spacer |
-| hint | `#sl-hint` | `grey1` | `scroll ↓`; fades out over the first 4% of scroll |
+| hint | `#sl-hint` | `grey1` | `scroll ↓ · / to jump` (just `scroll ↓` on touch screens); fades out over the first 4% of scroll |
 | zoom | `#sl-zoom` | `bg3` bg, `fg` text | current zoom relative to the start, e.g. `2.00x` |
+| `/` | `#sl-cmd` | `bg3` bg, `fg` bold; `aqua` while open | Touch screens only: a button that opens the command line |
 | z | `#sl-pos` | like segment a | vim-style `Top` / `NN%` / `Bot` |
 
-The mode colour is driven by `body[data-mode="zoom"]`, which `landing.js` sets.
-Under 560px wide, the path and zoom segments are hidden.
+The mode colour is driven by `body[data-mode]` (`zoom`, `command`), which `landing.js`
+sets. Under 560px wide, the path and zoom segments are hidden.
+
+The command line (`cmdline.js`) is a second row of the same height. Opening it moves
+the statusline, and any open window, up by one row; on touch screens the row opens
+above the statusline instead, so the `/` button doesn't move.
 
 ## Layout CSS
 

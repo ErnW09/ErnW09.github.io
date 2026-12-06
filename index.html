@@ -42,10 +42,21 @@
             <span class="sl-name">ernw09</span>
             <span class="sl-path" id="sl-path">~/yggdrasil</span>
             <span class="sl-fill"></span>
-            <span class="sl-hint" id="sl-hint">scroll ↓</span>
+            <span class="sl-hint" id="sl-hint">scroll ↓<span class="sl-hint-cmd"> · / to jump</span></span>
             <span class="sl-zoom" id="sl-zoom">1.00x</span>
+            <button class="sl-cmd" id="sl-cmd" type="button" aria-label="Go to a page" aria-controls="cmdline" aria-expanded="false">/</button>
             <span class="sl-pos" id="sl-pos">Top</span>
         </footer>
+
+        <!-- The "/" command line (cmdline.js): a row below the statusline, as in vim. -->
+        <div class="cmdline" id="cmdline">
+            <ul class="cmd-menu" id="cmd-menu" role="listbox" aria-label="Pages" hidden></ul>
+            <div class="cmd-row">
+                <span class="cmd-prompt" aria-hidden="true">/</span>
+                <input class="cmd-input" id="cmd-input" type="text" role="combobox" aria-label="Go to a page" aria-autocomplete="list" aria-controls="cmd-menu" aria-expanded="false" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+            </div>
+            <p class="cmd-msg" id="cmd-msg" role="status"></p>
+        </div>
 
         <script src="js/theme.js" defer></script>
         <script src="js/circuit.js" defer></script>
@@ -53,6 +64,7 @@
         <script src="js/panes.js" defer></script>
         <script src="js/markdown.js" defer></script>
         <script src="js/pages.js" defer></script>
+        <script src="js/cmdline.js" defer></script>
         <script src="js/landing.js" defer></script>
     </body>
 </html>

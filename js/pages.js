@@ -15,10 +15,13 @@
  * every window has a link that can be shared, and the browser's back button closes it.
  * The return button (or Esc) goes up one level: post → list → closed.
  *
+ * PDFs are drawn by PDF.js (vendor/pdfjs), loaded the first time one is opened.
+ *
  * Lists are read again each time their window opens, so a new CSV row shows up without
  * any code change. Links of the form href="#/…" anywhere on the page open windows.
  *
- * Ygg.pages.path()   the open window as a statusline path ('~/blog/hello'), or null
+ * Ygg.pages.path()       the open window as a statusline path ('~/blog/hello'), or null
+ * Ygg.pages.open(hash)   open the window for a route ('#/blog'); false if it isn't one
  */
 (function () {
   'use strict';
@@ -289,6 +292,7 @@
     const was = route;
     route = r;
     const g = ++gen;
+    dropPdf();
     if (!r) {
       if (was) close();
       return;
@@ -355,6 +359,192 @@
     else back.focus();
   }
 
+  // ---- PDFs ---------------------------------------------------------------------------------
+  // PDF.js draws the pages straight onto the window's fill, the same in every browser and
+  // on phones, with working links, selectable text and the site's own keys. It is
+  // vendored and loaded on first use. If it can't run, the browser's own viewer is used.
+  const PDFJS = new URL('vendor/pdfjs/', ROOT).href;
+  let pdfjs = null; // Promise of { lib, ui, worker, verbosity }, once asked for
+  let pdf = null; // the document on screen: { task, ac, viewer }
+
+  function stylesheet(href) {
+    return new Promise((resolve, reject) => {
+      const link = h('link', { rel: 'stylesheet', href });
+      link.onload = resolve;
+      link.onerror = () => reject(new Error("couldn't load " + rel(href)));
+      // Ahead of the site's stylesheet, so the site's own rules win.
+      const site = document.querySelector('link[rel="stylesheet"][href$="css/style.css"]');
+      if (site) site.before(link);
+      else document.head.append(link);
+    });
+  }
+
+  function loadPdfjs() {
+    pdfjs =
+      pdfjs ||
+      (async () => {
+        const [lib] = await Promise.all([import(PDFJS + 'pdf.min.mjs'), stylesheet(PDFJS + 'pdf_viewer.css')]);
+        const ui = await import(PDFJS + 'pdf_viewer.mjs'); // reads globalThis.pdfjsLib, set by pdf.min.mjs
+        lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+        const verbosity = lib.VerbosityLevel.ERRORS;
+        // One worker for every document, rather than a new one per window.
+        return { lib, ui, verbosity, worker: new lib.PDFWorker({ verbosity }) };
+      })();
+    return pdfjs;
+  }
+
+  function dropPdf() {
+    if (!pdf) return;
+    pdf.ac.abort();
+    pdf.task.destroy();
+    pdf = null;
+  }
+
+  function pdfError(err, url) {
+    const name = rel(url);
+    if (err && err.name === 'ResponseException') return name + ': ' + (err.missing ? 'not found' : 'HTTP ' + err.status);
+    if (err && err.name === 'InvalidPDFException') return name + ': not a valid PDF';
+    if (err && err.name === 'PasswordException') return name + ': password protected';
+    return "couldn't open " + name + ': ' + ((err && err.message) || err);
+  }
+
+  // Zoom in (1), out (-1), or back to fitting the width (0).
+  function zoom(how) {
+    const v = pdf && pdf.viewer;
+    if (!v || !v.pagesCount) return;
+    if (how > 0) v.increaseScale();
+    else if (how < 0) v.decreaseScale();
+    else v.currentScaleValue = 'auto';
+  }
+
+  async function showPdf(g, parts, url, info) {
+    const file = rel(url).replace(/^.*\//, '');
+    const info$ = info ? h('span', { class: 'foot-info', text: info }) : null;
+    // On narrow screens the link is just "open ↗".
+    const openLink = h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Open ' + file }, 'open', h('span', { class: 'foot-file', text: ' ' + file }), ' ↗');
+    frame('pdf', parts, info$, openLink, keys('esc back'));
+    const loading = message('loading ' + file + '…');
+    fill(loading);
+    body.focus({ preventScroll: true });
+
+    let js;
+    try {
+      js = await loadPdfjs();
+    } catch (err) {
+      if (g === gen) nativePdf(g, parts, url, file);
+      return;
+    }
+    if (g !== gen) return;
+
+    const { lib, ui } = js;
+    const task = lib.getDocument({
+      url,
+      worker: js.worker,
+      verbosity: js.verbosity,
+      standardFontDataUrl: PDFJS + 'standard_fonts/',
+      wasmUrl: PDFJS + 'wasm/',
+      iccUrl: PDFJS + 'iccs/',
+    });
+    const ac = new AbortController();
+    pdf = { task, ac, viewer: null };
+    task.onProgress = ({ loaded, total }) => {
+      if (total > 0) loading.textContent = 'loading ' + file + '… ' + Math.min(100, Math.round((100 * loaded) / total)) + '%';
+    };
+    let doc;
+    try {
+      doc = await task.promise;
+    } catch (err) {
+      if (g !== gen) return;
+      frame('pdf', parts, keys('esc back'));
+      fill(message(pdfError(err, url), 'err'));
+      return;
+    }
+    if (g !== gen) return;
+
+    // The viewer's container must be absolutely positioned (css: .pdf).
+    const pages = h('div', { class: 'pdfViewer' });
+    const box = h('div', { class: 'pdf', tabindex: '-1', 'aria-label': parts.join(' › ') + ' (PDF)' }, pages);
+    fill(box);
+    const eventBus = new ui.EventBus();
+    const links = new ui.PDFLinkService({ eventBus, externalLinkTarget: ui.LinkTarget.BLANK, externalLinkRel: 'noopener' });
+    const viewer = new ui.PDFViewer({
+      container: box,
+      viewer: pages,
+      eventBus,
+      linkService: links,
+      abortSignal: ac.signal,
+      annotationMode: lib.AnnotationMode.ENABLE, // links, not fillable forms
+      annotationEditorMode: lib.AnnotationEditorType.DISABLE,
+    });
+    links.setViewer(viewer);
+    pdf.viewer = viewer;
+
+    // Footer: page and zoom, both live, with buttons for zooming by touch.
+    const where = h('span', { class: 'pdf-page' });
+    const button = (text, label, how) => {
+      const b = h('button', { class: 'pdf-zoom', type: 'button', title: label, 'aria-label': label, text });
+      b.addEventListener('click', () => {
+        zoom(how);
+        box.focus({ preventScroll: true });
+      });
+      return b;
+    };
+    const scale = button('', 'Fit width (0)', 0);
+    const update = () => {
+      where.textContent = 'p ' + viewer.currentPageNumber + '/' + viewer.pagesCount;
+      scale.textContent = Math.round(viewer.currentScale * 100) + '%';
+    };
+    const zooms = h('span', { class: 'pdf-zooms' }, where, button('−', 'Zoom out (-)', -1), scale, button('+', 'Zoom in (+)', 1));
+    frame('pdf', parts, info$, zooms, openLink, keys('+/- zoom · esc back'));
+    eventBus.on('pagesinit', () => {
+      viewer.currentScaleValue = 'auto'; // the page width, up to 125%
+      update();
+    });
+    eventBus.on('pagechanging', update);
+    eventBus.on('scalechanging', update);
+
+    // Keep fitting the width as the window resizes, unless zoomed by hand.
+    let width = 0;
+    const resized = new ResizeObserver(() => {
+      if (box.clientWidth === width) return;
+      width = box.clientWidth;
+      const fit = viewer.currentScaleValue;
+      if (viewer.pagesCount && isNaN(parseFloat(fit))) viewer.currentScaleValue = fit;
+    });
+    resized.observe(box);
+    ac.signal.addEventListener('abort', () => resized.disconnect());
+
+    // Only web links open a new tab, as in posts: mailto: and the like don't need one.
+    box.addEventListener(
+      'click',
+      (e) => {
+        const a = e.target.closest('a[target]');
+        if (a && !/^https?:/i.test(a.href)) a.removeAttribute('target');
+      },
+      { capture: true, signal: ac.signal }
+    );
+
+    // Ctrl + wheel (and trackpad pinches, which arrive as it) zooms the pages, not the site.
+    box.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        const dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+        const r = box.getBoundingClientRect();
+        viewer.updateScale({
+          scaleFactor: Math.exp(-Math.max(-50, Math.min(50, dy)) / 150),
+          origin: [e.clientX - r.left + box.offsetLeft, e.clientY - r.top + box.offsetTop],
+        });
+      },
+      { passive: false, signal: ac.signal }
+    );
+
+    viewer.setDocument(doc);
+    links.setDocument(doc, null);
+    box.focus({ preventScroll: true });
+  }
+
   // A missing file would otherwise show the host's 404 page inside the frame.
   async function exists(url) {
     try {
@@ -365,12 +555,9 @@
     }
   }
 
-  async function showPdf(g, parts, url, info) {
-    const file = rel(url).replace(/^.*\//, '');
-    frame('pdf', parts, info, newTab(url, 'open ' + file + ' ↗'), keys('esc back'));
-    fill(message('loading…'));
-    body.focus({ preventScroll: true });
-    // Phones without an inline PDF viewer get a link instead of an empty frame.
+  // Fallback when PDF.js can't run here: the browser's own viewer in a frame, or a link
+  // where there is none (older phones).
+  async function nativePdf(g, parts, url, file) {
     if (navigator.pdfViewerEnabled === false) {
       fill(h('p', { class: 'msg' }, "this browser can't show PDFs inside the page: ", newTab(url, 'open ' + file + ' ↗')));
       return;
@@ -382,7 +569,7 @@
       fill(message(rel(url) + ': not found', 'err'));
       return;
     }
-    fill(h('iframe', { class: 'pdf', src: url + '#view=FitH&zoom=page-width&pagemode=none&navpanes=0', title: parts.join(' › ') + ' (PDF)' }));
+    fill(h('iframe', { class: 'pdf-frame', src: url + '#view=FitH&zoom=page-width&pagemode=none&navpanes=0', title: parts.join(' › ') + ' (PDF)' }));
   }
 
   async function showPost(g, name, e, entries) {
@@ -427,7 +614,7 @@
 
   // In-post links to #headings scroll the window, rather than changing the route.
   body.addEventListener('click', (e) => {
-    const a = e.target.closest('a[href^="#"]');
+    const a = e.target.closest('.md a[href^="#"]');
     if (!a || a.getAttribute('href').startsWith('#/')) return;
     e.preventDefault();
     let id = a.getAttribute('href').slice(1);
@@ -448,9 +635,10 @@
   });
 
   // Keys: Esc / q / h go up; in lists ↑↓ / j k move, g G jump, ⏎ / l open; in posts
-  // j k scroll and g G jump to the top / end.
+  // and PDFs j k scroll and g G jump to the top / end; in PDFs + - zoom, 0 fits the width.
+  const typing = (el) => el && el.closest && !!el.closest('input, textarea, select, [contenteditable]');
   document.addEventListener('keydown', (e) => {
-    if (!route || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!route || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
     const k = e.key;
     if (k === 'Escape' || k === 'q' || k === 'h') {
       e.preventDefault();
@@ -474,11 +662,16 @@
       } else return;
       e.preventDefault();
       rows[next].focus();
-    } else if (view === 'post') {
+    } else if (view === 'post' || view === 'pdf') {
+      const pane = view === 'pdf' ? pdf && pdf.viewer && pdf.viewer.container : body;
+      if (!pane) return;
       const by = { j: 56, k: -56 }[k];
-      if (by) body.scrollBy({ top: by });
-      else if (k === 'g') body.scrollTo({ top: 0 });
-      else if (k === 'G') body.scrollTo({ top: body.scrollHeight });
+      if (by) pane.scrollBy({ top: by });
+      else if (k === 'g') pane.scrollTo({ top: 0 });
+      else if (k === 'G') pane.scrollTo({ top: pane.scrollHeight });
+      else if (view === 'pdf' && (k === '+' || k === '=')) zoom(1);
+      else if (view === 'pdf' && k === '-') zoom(-1);
+      else if (view === 'pdf' && k === '0') zoom(0);
       else return;
       e.preventDefault();
     }
@@ -486,6 +679,11 @@
 
   Ygg.pages = {
     path: () => (route ? '~/' + route.section + (route.id ? '/' + route.id : '') : null),
+    open(hash) {
+      const r = parseHash(hash);
+      if (r) go(r);
+      return !!r;
+    },
   };
 
   // A link straight to a window (#/blog/…) opens it on load.

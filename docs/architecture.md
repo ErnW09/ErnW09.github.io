@@ -4,10 +4,12 @@
 
 ## At a glance
 
-- **No build step.** Plain HTML, CSS and seven classic scripts loaded with `defer`.
+- **No build step.** Plain HTML, CSS and eight classic scripts loaded with `defer`.
 - **One shared namespace.** Every module attaches to `window.Ygg`; no imports, no bundler.
   Classic scripts (rather than ES modules) also keep `file://` previews of the scene
   working (the windows' content needs http, see [pages.md](pages.md)).
+- **One dependency, on demand.** PDF.js is vendored in `vendor/pdfjs/` and imported
+  (as ES modules, with dynamic `import()`) only when a PDF window first opens.
 - **Content is data.** Pages read PDFs, Markdown and CSV lists from `content/` at
   runtime, so adding a paper or post needs no code change.
 - **Procedural and deterministic.** The tree and the pane circuits are generated at
@@ -26,8 +28,9 @@
 | `js/chip.js` | `Ygg.chip` | Package geometry, pane styling, leads, usage meters, activity | `Ygg.theme` |
 | `js/panes.js` | `Ygg.panes` | Dense circuitry in panes, hidden names, pane pulses, hover light | `Ygg.theme`, `Ygg.rng`, `Ygg.path`, `Ygg.chip.panes` |
 | `js/markdown.js` | `Ygg.markdown` | Markdown → HTML for blog posts | none |
-| `js/pages.js` | `Ygg.pages` | Windows over the scene: hash routes, CSV lists, PDF and post views | `Ygg.markdown` |
-| `js/landing.js` | (none, IIFE) | Builds everything, owns the canvases, camera, loop, tree signals, hover, clicks, statusline | all of the above |
+| `js/pages.js` | `Ygg.pages` | Windows over the scene: hash routes, CSV lists, PDF and post views | `Ygg.markdown`; PDF.js, loaded on demand |
+| `js/cmdline.js` | `Ygg.cmdline` | The `/` command line: matching, completion menu, jumping to a page | `Ygg.pages.open`, `Ygg.landing` (at runtime) |
+| `js/landing.js` | `Ygg.landing` | Builds everything, owns the canvases, camera, loop, tree signals, hover, clicks, statusline; publishes the page list and the hover preview for the command line | all of the above |
 
 ```mermaid
 graph LR
@@ -40,12 +43,16 @@ graph LR
   panes --> landing
   theme --> landing
   markdown[markdown.js<br/>Ygg.markdown] --> pages[pages.js<br/>Ygg.pages]
+  pdfjs[(vendor/pdfjs<br/>on demand)] -.-> pages
   pages --> landing
+  pages --> cmdline[cmdline.js<br/>Ygg.cmdline]
+  cmdline <-.-> landing
 ```
 
 The script order in `index.html` must respect these arrows: `theme`, `circuit`,
-`chip`, `panes`, `markdown`, `pages`, `landing`. (`landing` only calls `Ygg.pages.path()`
-at runtime, but loading `pages` first keeps the rule simple.)
+`chip`, `panes`, `markdown`, `pages`, `cmdline`, `landing`. The dotted arrows are
+runtime-only: `landing` asks `Ygg.cmdline.active()` each frame, and `cmdline` reads
+`Ygg.landing` when it first opens, so either order would work between those two.
 
 ## Page structure
 
@@ -63,6 +70,7 @@ at runtime, but loading `pages` first keeps the rule simple.)
   <section class="win" role="dialog">…</section>
 </div>
 <footer class="statusline">…</footer>       <!-- fixed, vim/lualine style -->
+<div class="cmdline" id="cmdline">…</div>    <!-- the "/" command line row and its menu (cmdline.js) -->
 ```
 
 The stage is `100dvh` minus the statusline height (`--statusline-h`, 26px), so the
@@ -214,7 +222,8 @@ circuitry(p) = smoothstep(clamp((p − 0.35) / 0.35, 0, 1))   // 0 until 35%, 1 
 2. Each frame `updateHover(s)` converts the pointer to world space and asks
    `Ygg.panes.hit(x, y)` for the nav pane under it (whole pane rectangle).
 3. If no pane is under the pointer but a nav link has keyboard focus, that link's pane
-   is used instead.
+   is used instead; failing that, the pane of the command line's best match
+   (`Ygg.landing.preview`), so typing `/res` lights Resume.
 4. On change it calls `Ygg.panes.setHover(board)`, and toggles `cursor: pointer` for
    panes that have an `href`.
 5. `updateStatus` shows `~/<page>` in the statusline path while a pane is hovered.
@@ -232,9 +241,9 @@ link; on touch, only a tap on the already lit pane does. See
 
 | Segment | Content |
 | --- | --- |
-| `#sl-mode` | `ZOOM` while progress is still easing toward the scroll target, else `NORMAL`; also sets `body[data-mode]`, which recolours mode + position green ↔ yellow |
+| `#sl-mode` | `COMMAND` while the command line is open (`Ygg.cmdline.active()`), else `ZOOM` while progress is still easing toward the scroll target, else `NORMAL`; also sets `body[data-mode]`, which recolours mode + position green / yellow / aqua |
 | `#sl-path` | The open window's route (`~/blog/hello-world`, from `Ygg.pages.path()`); else `~/resume`, `~/github`, … while a nav pane is hovered; else `~/yggdrasil` |
-| `#sl-hint` | `scroll ↓`, fades out over the first 4% of progress |
+| `#sl-hint` | `scroll ↓ · / to jump`, fades out over the first 4% of progress |
 | `#sl-zoom` | `s / s0`, e.g. `1.00x` → `3.76x` |
 | `#sl-pos` | vim-style `Top` / `NN%` / `Bot` |
 
@@ -274,3 +283,6 @@ link; on touch, only a tap on the already lit pane does. See
 - Windows are `role="dialog"` with `aria-modal`; while one is open the page behind it
   is `inert`, Esc closes it, and focus returns to where it was. See
   [pages.md](pages.md#the-window).
+- The command line's input is a `combobox` over a `listbox` of matches, with
+  `aria-activedescendant` on the highlighted one; its messages are a `status` region.
+  Closing it returns focus to where it was.
