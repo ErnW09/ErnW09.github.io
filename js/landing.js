@@ -8,6 +8,7 @@
  *
  * Zoomed out, the chip's panes show usage meters; zoomed in, they turn into dense
  * circuitry (panes.js) and the five navigation panes light up their page name on hover.
+ * Clicking a lit pane follows its link: a window (pages.js) or an external site.
  *
  * The page chrome is a vim-style statusline showing mode, zoom and scroll position.
  *
@@ -90,9 +91,18 @@
   });
   Ygg.chip.setPins(tree.pinXs);
 
-  // Navigation panes and the page each one leads to.
-  const PAGES = { core0: 'Resume', core1: 'GitHub', core2: 'Blog', core3: 'WIP', io: 'Publications' };
-  Ygg.panes.build(PAGES);
+  // Navigation panes: the label hidden in each board, and where a click goes. Routes
+  // (#/…) open a window (pages.js); other links open in a new tab. No href: not a link.
+  const PAGES = {
+    core0: { label: 'Resume', href: '#/resume' },
+    core1: { label: 'GitHub', href: 'https://github.com/ErnW09' },
+    core2: { label: 'Blog', href: '#/blog' },
+    core3: { label: 'WIP' },
+    io: { label: 'Publications', href: '#/publications' },
+  };
+  const labels = {};
+  for (const name in PAGES) labels[name] = PAGES[name].label;
+  Ygg.panes.build(labels);
 
   // ---- canvases ---------------------------------------------------------------
   const hero = document.getElementById('hero');
@@ -440,30 +450,77 @@
     Ygg.panes.drawFx(ctx, s, c);
   }
 
-  // ---- hover --------------------------------------------------------------------------
+  // ---- hover and navigation -------------------------------------------------------------
   // The last pointer position; touch keeps it after lifting, so a tap lights a pane.
   let pointer = null;
   let hovered = null;
+  let focused = null; // board whose link has keyboard focus
+  let downLit = null; // the board that was lit when the current press began
+  let downTouch = false;
   const setPointer = (e) => {
     pointer = { x: e.clientX, y: e.clientY };
   };
   stage.addEventListener('pointermove', setPointer);
-  stage.addEventListener('pointerdown', setPointer);
+  stage.addEventListener('pointerdown', (e) => {
+    downLit = hovered;
+    downTouch = e.pointerType === 'touch';
+    setPointer(e);
+  });
   stage.addEventListener('pointerleave', (e) => {
     if (e.pointerType === 'mouse') pointer = null;
   });
 
+  // The navigation pane under a client point, once the boards are legible.
+  function boardAt(x, y, s) {
+    if (circuitry(progress) <= 0.6) return null;
+    const r = stage.getBoundingClientRect();
+    return Ygg.panes.hit((x - r.left - vw / 2) / s, (y - r.top - vh / 2) / s);
+  }
+
   function updateHover(s) {
-    let next = null;
-    if (pointer && circuitry(progress) > 0.6) {
-      const r = stage.getBoundingClientRect();
-      next = Ygg.panes.hit((pointer.x - r.left - vw / 2) / s, (pointer.y - r.top - vh / 2) / s);
-    }
+    let next = pointer ? boardAt(pointer.x, pointer.y, s) : null;
+    if (!next && focused && circuitry(progress) > 0.6) next = focused;
     if (next === hovered) return;
     hovered = next;
     Ygg.panes.setHover(hovered);
-    stage.style.cursor = hovered ? 'pointer' : '';
+    stage.style.cursor = hovered && PAGES[hovered.pane.name].href ? 'pointer' : '';
   }
+
+  // Each pane is backed by a real, visually hidden link, so the pages are reachable by
+  // keyboard, screen readers and crawlers. Focusing one zooms in and lights its pane.
+  const nav = document.getElementById('nav');
+  const links = {};
+  for (const name in PAGES) {
+    const page = PAGES[name];
+    if (!page.href) continue;
+    const a = document.createElement('a');
+    a.href = page.href;
+    a.textContent = page.label;
+    a.dataset.pane = name;
+    if (!page.href.startsWith('#')) {
+      a.target = '_blank';
+      a.rel = 'noopener';
+    }
+    nav.append(a);
+    links[name] = a;
+  }
+  nav.addEventListener('focusin', (e) => {
+    focused = Ygg.panes.board(e.target.dataset.pane);
+    const end = hero.offsetTop + hero.offsetHeight - stage.offsetHeight;
+    if (window.scrollY < end - 1) window.scrollTo({ top: end, behavior: reduceMotion ? 'auto' : 'smooth' });
+  });
+  nav.addEventListener('focusout', () => {
+    focused = null;
+  });
+
+  // A click follows the pane's link. On touch, the first tap only reveals the name (as
+  // hovering does with a mouse); a second tap on the lit pane follows it.
+  stage.addEventListener('click', (e) => {
+    const board = boardAt(e.clientX, e.clientY, zoomAt(progress));
+    if (!board || (downTouch && board !== downLit)) return;
+    const link = links[board.pane.name];
+    if (link) link.click();
+  });
 
   // ---- statusline -----------------------------------------------------------------------
   const shown = {};
@@ -474,7 +531,8 @@
   }
 
   function updateStatus(target, s) {
-    setText('path', status.path, hovered ? '~/' + hovered.label.toLowerCase() : '~/yggdrasil');
+    const page = Ygg.pages && Ygg.pages.path();
+    setText('path', status.path, page || (hovered ? '~/' + hovered.label.toLowerCase() : '~/yggdrasil'));
     const moving = Math.abs(target - progress) > 0.002;
     const mode = moving ? 'ZOOM' : 'NORMAL';
     if (shown.mode !== mode) document.body.dataset.mode = mode.toLowerCase();

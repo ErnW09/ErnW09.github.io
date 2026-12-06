@@ -1,0 +1,2 @@
+## Brief Bio
+I am a current MS/PhD student at UCLA working on System Technology Co-Optimization for high-performance compute. I did my undergrad at UC Davis with a double major in Electrical Engineering and Biomedical Engineering and a minor in computer science (its a weird jump from EE + BME to pure ECE, but I'm having fun). I've always loved learning about how computers are designed and made, and I have a great interest in understanding and contributing to the relentless desire of scaling performance.  

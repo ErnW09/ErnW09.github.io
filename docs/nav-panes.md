@@ -19,8 +19,9 @@ Once boards are more than 60% faded in:
 - **Hovering** a nav pane (anywhere in its rectangle) lights its page name up with a
   left-to-right sweep. The rest of the board dims so the name reads cleanly, the cursor
   becomes a pointer, and the statusline path shows `~/<page>`.
-- On touch screens, a **tap** does the same, and the name stays lit until the next tap
-  elsewhere.
+- **Clicking** it follows its link (see [Navigation](#navigation)).
+- On touch screens, a **tap** does the same as hovering, and the name stays lit until
+  the next tap elsewhere. A second tap on the lit pane follows its link.
 - Without hovering, the name is camouflaged. Occasional pulses run along the name's
   traces with a longer trail, which gives a rough hint.
 
@@ -31,12 +32,22 @@ The memory panes (`m0–m15`) get boards and pulses too, but no name and no hove
 Defined in one place, `landing.js`:
 
 ```js
-const PAGES = { core0: 'Resume', core1: 'GitHub', core2: 'Blog', core3: 'WIP', io: 'Publications' };
-Ygg.panes.build(PAGES);
+const PAGES = {
+  core0: { label: 'Resume', href: '#/resume' },
+  core1: { label: 'GitHub', href: 'https://github.com/ErnW09' },
+  core2: { label: 'Blog', href: '#/blog' },
+  core3: { label: 'WIP' },
+  io: { label: 'Publications', href: '#/publications' },
+};
 ```
 
-Keys are pane names from `Ygg.chip.panes`; values are the labels routed into the boards
-(upper-cased) and shown, lower-cased, in the statusline.
+Keys are pane names from `Ygg.chip.panes`. `label` is routed into the board (upper-cased)
+and shown, lower-cased, in the statusline. `href` is where a click goes:
+
+- a route (`#/…`) opens a window ([pages.md](pages.md));
+- anything else opens in a new tab;
+- no `href` (WIP, for now): the name still lights up on hover, but the pane is not a
+  link and keeps the normal cursor.
 
 ## Board generation
 
@@ -162,6 +173,7 @@ Ygg.panes.drawStatic(ctx, s, amount) // base layer; ctx in world transform
 Ygg.panes.update(dt, amount)         // pulses + hover animation
 Ygg.panes.drawFx(ctx, s, amount)     // fx layer: hush, pulses, lit name
 Ygg.panes.hit(x, y)                  // world point → labelled board under it, or null
+Ygg.panes.board(name)                // the board of the pane with that name, or null
 Ygg.panes.setHover(board | null)     // the hovered board (null clears)
 ```
 
@@ -170,7 +182,7 @@ A board exposes `pane` (the `Ygg.chip.panes` entry), `label`, `letterPaths`,
 
 ## Recipes
 
-- **Rename a page**: change its value in `PAGES`. Use only the supported letters, or
+- **Rename a page**: change its `label` in `PAGES`. Use only the supported letters, or
   add glyphs first (below). The label must fit at `k = 2`, which takes `2 × (3n − 1)`
   grid steps for `n` letters: at most **6 letters in a core pane** (34 steps across 35
   nodes; this is already edge to edge) and **13 in the I/O pane** (76 steps across 81).
@@ -180,8 +192,10 @@ A board exposes `pane` (the `Ygg.chip.panes` entry), `label`, `letterPaths`,
   - each segment horizontal, vertical or exactly 45°;
   - parallel strokes at least one lattice unit apart.
   A T-junction is fine: start a stroke on a node of another stroke.
-- **Make a pane navigable**: add its pane name to `PAGES` (any pane works, memory panes
-  included). Small panes only fit very short labels.
+- **Make a pane navigable**: add its pane name to `PAGES` with a `label` and an `href`
+  (any pane works, memory panes included). Small panes only fit very short labels.
+- **Give WIP a destination**: add an `href` to `core3` (a URL, or a route after adding a
+  section in `pages.js`, see [pages.md](pages.md#recipes)).
 - **Make names easier to see**: lower the carry-on and branch-off probabilities, raise
   the share of pulses on the name (`0.22` in `spawn`) or their trail (`11`), or draw the
   name a little brighter than the filler in `drawStatic`.
@@ -190,16 +204,21 @@ A board exposes `pane` (the `Ygg.chip.panes` entry), `label`, `letterPaths`,
 - **Change when boards appear**: edit `circuitry()` in `landing.js` (currently 35% → 70%),
   and the `> 0.6` hover threshold in `updateHover`.
 
-## Pending: navigation
+## Navigation
 
-Clicking a pane does nothing yet; redirects were deliberately deferred. When they are
-added:
+All in `landing.js`:
 
-- Handle `click` / `pointerup` on the stage in `landing.js` and use the board under the
-  pointer (the same `Ygg.panes.hit` call `updateHover` makes) to look up its destination.
-  Extend `PAGES` values to objects such as `{ label, href }`.
-- Back each nav pane with a real, visually hidden `<a>` element (or a `<nav>` list), so
-  the pages are reachable by keyboard, screen readers and search engines. Focusing a
-  link can call `Ygg.panes.setHover` to light the matching pane.
-- On touch screens, decide whether the first tap reveals and a second tap navigates
-  (the current tap-to-light behaviour suggests this).
+- **Real links.** At load, every page with an `href` gets a visually hidden
+  `<a data-pane="…">` in `<nav id="nav">`. External links get `target="_blank"
+  rel="noopener"`. These are what keyboards, screen readers and crawlers see.
+- **Mouse.** A `click` on the stage hit-tests with `boardAt` (the same test hover uses,
+  so only once boards are > 60% in) and calls `.click()` on that pane's link. A route
+  link is then handled by `pages.js`; an external one opens a tab.
+- **Touch.** The first tap only reveals the name, like hovering. `pointerdown` records
+  which board was lit before the press (`downLit`), and the click only follows the link
+  if it lands on that same board, i.e. on a second tap.
+- **Keyboard.** Focusing a link sets `focused`, which `updateHover` lights when nothing
+  is under the pointer. If the camera isn't zoomed in yet, focusing also scrolls to the
+  end of the hero (smoothly, unless reduced motion), so the lit pane is visible. That
+  makes it the focus indicator. The nav is `position: fixed`, so the browser's own
+  focus scrolling never fights this. Enter follows the link.

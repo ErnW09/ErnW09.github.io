@@ -8,11 +8,13 @@
         <meta name="theme-color" content="#2D353B">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,700;1,400&display=swap">
         <link rel="stylesheet" href="css/style.css">
     </head>
     <body data-mode="normal">
         <main>
+            <!-- Links behind the navigation panes; filled in from PAGES by landing.js. -->
+            <nav class="nav" id="nav" aria-label="Pages"></nav>
             <section class="hero" id="hero" aria-label="A circuit tree with a chip package at its heart">
                 <div class="stage">
                     <canvas id="circuit" aria-hidden="true"></canvas>
@@ -20,6 +22,20 @@
                 </div>
             </section>
         </main>
+
+        <!-- The floating window the panes open (pages.js), styled like a chip pane. -->
+        <div class="overlay" id="overlay" hidden>
+            <section class="win" id="win" role="dialog" aria-modal="true" aria-labelledby="win-title">
+                <div class="win-frame">
+                    <div class="win-head">
+                        <button class="win-back" id="win-back" type="button" aria-label="Return" title="Return (Esc)">←</button>
+                        <h2 class="win-title" id="win-title"></h2>
+                    </div>
+                    <div class="win-body" id="win-body" tabindex="-1"></div>
+                    <div class="win-foot" id="win-foot"></div>
+                </div>
+            </section>
+        </div>
 
         <footer class="statusline">
             <span class="sl-mode" id="sl-mode">NORMAL</span>
@@ -35,6 +51,8 @@
         <script src="js/circuit.js" defer></script>
         <script src="js/chip.js" defer></script>
         <script src="js/panes.js" defer></script>
+        <script src="js/markdown.js" defer></script>
+        <script src="js/pages.js" defer></script>
         <script src="js/landing.js" defer></script>
     </body>
 </html>

@@ -13,6 +13,7 @@
  * update(dt, a)            pulses and hover light
  * drawFx(ctx, s, a)        pulses and the lit name (signals canvas)
  * hit(x, y)                the navigation pane under a world point, or null
+ * board(name)              the board of the pane with that name, or null
  * setHover(board | null)
  */
 (function () {
@@ -418,9 +419,13 @@
     return null;
   }
 
-  function setHover(board) {
-    for (const b of boards) b.hover = b === board;
+  function board(name) {
+    return boards.find((b) => b.pane.name === name) || null;
   }
 
-  Ygg.panes = { build, drawStatic, update, drawFx, hit, setHover };
+  function setHover(lit) {
+    for (const b of boards) b.hover = b === lit;
+  }
+
+  Ygg.panes = { build, drawStatic, update, drawFx, hit, board, setHover };
 })();

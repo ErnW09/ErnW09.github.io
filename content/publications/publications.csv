@@ -1,0 +1,7 @@
+# One paper per line, newest first or in any order (the site sorts by date).
+# date: YYYY-MM-DD (or YYYY-MM / YYYY); quote a field that contains a comma: "Title, with comma"
+# pdf: path relative to this file, e.g. papers/my-paper.pdf -> content/publications/papers/my-paper.pdf
+# Lines starting with # are ignored. Example:
+# 2026-06-01,"A Paper Title, With a Comma",ISCA 2026,papers/a-paper-title.pdf
+date,title,venue,pdf
+2027-01-25,"Chiplet Assembly and Pre-Bond Qualification Planning for Heterogeneous Integrated Systems", ASP DAC 2027, papers/placeholder.pdf

@@ -10,27 +10,27 @@ No install or build is needed:
 python3 -m http.server 8000      # from the repository root, then open http://localhost:8000
 ```
 
-Opening `index.html` straight from disk works too: all scripts are classic scripts, so
-`file://` has no module/CORS restrictions. Without network access, the page falls back
-to the system monospace font.
+Use the server: the windows (resume, publications, blog) `fetch` their CSVs and posts,
+and browsers block `fetch` from `file://`. Opening `index.html` straight from disk still
+shows the scene, since all scripts are classic scripts. A window then says that the site
+needs to be served over http. Without network access, the page falls back to the
+system monospace font.
 
 ## Deploying
 
 This is a GitHub Pages user site (`ErnW09.github.io`). Pushing to `main` publishes the
 repository root; `index.html` is the landing page.
 
-GitHub Pages runs Jekyll by default, so everything in the repository is published,
-including this `docs/` folder (Markdown is rendered to HTML) and the reference images.
-To keep `docs/` out of the published site, add a `_config.yml` at the root:
+The empty `.nojekyll` file at the root turns off GitHub Pages' default Jekyll build, so
+every file is served exactly as it is in the repository. **Keep it.** Jekyll converts
+Markdown files to HTML and does not publish the `.md` files themselves, so without
+`.nojekyll` every blog post would 404 in production. It would also choke on Liquid
+syntax in posts (double curly braces, or a curly brace followed by a percent sign),
+which is common in code samples.
 
-```yaml
-exclude:
-  - docs
-```
-
-While Jekyll processes these files, avoid Liquid template syntax in them: a double
-opening curly brace, or an opening curly brace followed by a percent sign. Either one
-can break the site build.
+Everything in the repository is published, including this `docs/` folder (served as
+raw Markdown) and the reference images. To keep a folder out of the site, it has to
+live outside the repository (or in another branch).
 
 ## Code conventions
 
@@ -55,7 +55,9 @@ can break the site build.
 | Reduced-motion behaviour | DevTools → Rendering → *Emulate CSS media feature prefers-reduced-motion* |
 | Final zoom | Scroll to the bottom; the statusline shows `Bot` |
 | Boards and hover | Scroll past ~70% (statusline position ≥ `70%`) and hover a core or I/O pane |
-| Mobile | DevTools device mode; tap a pane to light it |
+| Mobile | DevTools device mode; tap a pane to light it, tap again to open it |
+| A window | Open the page with its route, e.g. `http://localhost:8000/#/blog` or `#/publications/<id>` ([pages.md](pages.md#routes)) |
+| Phones without an inline PDF viewer | In the console: `Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => false })`, then open a PDF window |
 
 ### Headless screenshots
 
@@ -97,7 +99,10 @@ Things to know:
 | Change the final framing ("2/3 of the screen") | `zoomAt` → `s1` in `landing.js` | Uses `Ygg.chip.width/height` |
 | Change when boards replace meters | `circuitry()` in `landing.js` | Currently 35% → 70% of progress |
 | Different tree / density | Seeds and parameters in `landing.js` | [circuit-tree.md](circuit-tree.md#parameter-reference) |
-| Rename / add a page | `PAGES` in `landing.js` | Letter set and length limits: [nav-panes.md](nav-panes.md#recipes) |
+| Add a paper / post, update the resume | `content/` | One CSV row per entry: [pages.md](pages.md#adding-content) |
+| Rename / add a page, change a link | `PAGES` in `landing.js` | Letter set and length limits: [nav-panes.md](nav-panes.md#recipes) |
+| Move content folders, add a section | `SECTIONS` in `pages.js` | [pages.md](pages.md#recipes) |
+| Restyle windows, lists or posts | "windows" and below in `css/style.css` | [pages.md](pages.md#the-window) |
 | Restyle panes | `STYLE` in `chip.js` | [chip-package.md](chip-package.md#styles) |
 | Change colours | `js/theme.js` **and** `:root` in `css/style.css` | [theme.md](theme.md#palette) |
 | Make names more / less hidden | Camouflage knobs in `panes.js` | [nav-panes.md](nav-panes.md#camouflage) |
@@ -120,11 +125,14 @@ When adding drawing code:
 
 ## Known limitations and next steps
 
-- **Navigation is not wired up.** The nav panes light up but clicking does nothing;
-  redirects are deliberately deferred. A plan is in
-  [nav-panes.md](nav-panes.md#pending-navigation).
-- **Keyboard and screen-reader access.** The nav panes exist only on canvas. Real
-  links should back them once redirects exist.
+- **WIP has no destination.** Its name lights up, but it is not a link until `core3`
+  gets an `href` in `PAGES`.
+- **PDFs on phones.** Inline PDFs rely on the browser's viewer. Chrome on Android has
+  none, so it gets an "open ↗" link to the file instead, and iOS Safari's inline viewer
+  is basic. Rendering pages with PDF.js would look the same everywhere, at the cost of a
+  ~1 MB dependency and of rebuilding text selection and links.
+- **Markdown subset.** Posts can't use raw HTML, footnotes or math, and code isn't
+  syntax-highlighted ([pages.md](pages.md#markdown-support)).
 - **Content after the hero.** The page currently ends at the final zoom; new sections
   can follow the `.hero` section in `index.html`.
 - **External font.** JetBrains Mono loads from Google Fonts; self-host it if offline use

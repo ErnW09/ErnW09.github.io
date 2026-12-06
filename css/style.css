@@ -5,14 +5,18 @@
     --bg1: #343F44;
     --bg2: #3D484D;
     --bg3: #475258;
+    --bg4: #4F585E;
     --fg: #D3C6AA;
     --red: #E67E80;
+    --orange: #E69875;
     --yellow: #DBBC7F;
     --green: #A7C080;
     --aqua: #83C092;
     --blue: #7FBBB3;
+    --purple: #D699B6;
     --grey0: #7A8478;
     --grey1: #859289;
+    --grey2: #9DA9A0;
 
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --statusline-h: 26px;
@@ -30,6 +34,24 @@ body {
     background: var(--bg0);
     color: var(--fg);
     font-family: var(--mono);
+}
+
+/* The page can't scroll (and so can't zoom) while a window is open. */
+html.win-open {
+    overflow: hidden;
+}
+
+/* Real links behind the navigation panes: invisible, but focusable. Fixed, so focusing
+   one never scrolls the page (landing.js zooms in instead). */
+.nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 /* ---- landing: the circuit tree ---- */
@@ -120,5 +142,577 @@ body[data-mode="zoom"] .sl-pos {
     .sl-path,
     .sl-zoom {
         display: none;
+    }
+}
+
+/* ---- windows (pages.js): a chip pane floating over the scene ---- */
+
+.overlay {
+    position: fixed;
+    inset: 0 0 var(--statusline-h);
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(10px, 4vmin, 40px);
+    background: rgb(35 42 46 / 0.8); /* bg-dim */
+}
+
+.overlay[hidden] {
+    display: none;
+}
+
+/* Pane anatomy, as in chip.js: a flat fill, with a rounded border inset from it. */
+.win {
+    --accent: var(--green);
+    display: flex;
+    width: min(1040px, 100%);
+    height: min(920px, 100%);
+    padding: 7px;
+    background: var(--bg-dim);
+    animation: win-in 0.14s ease-out;
+}
+
+.win[data-accent="blue"] {
+    --accent: var(--blue);
+}
+
+.win[data-accent="yellow"] {
+    --accent: var(--yellow);
+}
+
+@keyframes win-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.win-frame {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--accent);
+    border-radius: 7px;
+}
+
+/* Labels sit on the border line, on a patch of the fill colour: ╭─[←]─ title ───╮ */
+.win-head,
+.win-foot {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 24px);
+    pointer-events: none;
+}
+
+.win-head {
+    top: 0;
+    left: 12px;
+    transform: translateY(-50%);
+}
+
+.win-foot {
+    right: 12px;
+    bottom: 0;
+    transform: translateY(50%);
+    color: var(--grey1);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.win-head > *,
+.win-foot > * {
+    flex: none;
+    padding: 0 0.6ch;
+    background: var(--bg-dim);
+    white-space: nowrap;
+    pointer-events: auto;
+}
+
+.win-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    min-width: 28px;
+    padding: 0 6px 2px; /* arrows sit low in the em box */
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    color: var(--accent);
+    font: 700 16px/1 var(--mono);
+    cursor: pointer;
+}
+
+.win-back:hover,
+.win-back:focus-visible {
+    background: var(--accent);
+    color: var(--bg-dim);
+    outline: none;
+}
+
+.win-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 20px;
+    text-overflow: ellipsis;
+}
+
+.win-sep {
+    color: var(--grey0);
+}
+
+.win-leaf {
+    color: var(--fg);
+}
+
+.win-foot a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.win-foot a:hover,
+.win-foot a:focus-visible {
+    text-decoration: underline;
+    outline: none;
+}
+
+.win-body {
+    flex: 1;
+    min-height: 0;
+    margin: 18px 4px 16px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    outline: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg3) transparent;
+}
+
+.win[data-view="pdf"] .win-body {
+    overflow: hidden;
+}
+
+.msg {
+    margin: 0;
+    padding: 8px 2ch;
+    color: var(--grey1);
+    font-size: 13.5px;
+}
+
+.msg.err {
+    color: var(--red);
+}
+
+.msg a {
+    color: var(--accent);
+}
+
+/* No keyboard, no key hints. */
+@media (hover: none) {
+    .win-foot .keys {
+        display: none;
+    }
+}
+
+/* ---- lists: a TUI picker ---- */
+
+.list {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+
+.list:not(.has-venue) {
+    grid-template-columns: auto minmax(0, 1fr);
+}
+
+/* One grid for every row, so the columns line up. */
+.rows-head,
+.rows,
+.rows > li,
+.row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
+.rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rows-head {
+    margin-bottom: 4px;
+    color: var(--grey0);
+    font-size: 12px;
+}
+
+.rows-head > span {
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--bg2);
+}
+
+/* Padding in px, not ch: the header's smaller font would shift its columns. */
+.rows-head > span,
+.row > span {
+    padding-right: 26px;
+}
+
+.rows-head > :first-child,
+.row > :first-child {
+    padding-left: 24px;
+}
+
+.rows-head > :last-child,
+.row > :last-child {
+    padding-right: 16px;
+}
+
+.list.has-venue .rows-head > :last-child {
+    text-align: right;
+}
+
+.row {
+    position: relative;
+    color: var(--fg);
+    text-decoration: none;
+    outline: none;
+}
+
+.row > span {
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+
+.c-date {
+    color: var(--grey1);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.c-venue {
+    color: var(--accent);
+    text-align: right;
+}
+
+/* The selection: a bar on the left, like a picker's cursor line. */
+a.row:focus {
+    background: var(--bg1);
+}
+
+a.row:focus::before {
+    content: "▌";
+    position: absolute;
+    top: 5px;
+    left: 6px;
+    color: var(--accent);
+}
+
+a.row:focus .c-title {
+    color: var(--accent);
+}
+
+.row.is-off {
+    color: var(--grey0);
+}
+
+.row.is-off > span {
+    color: inherit;
+}
+
+@media (max-width: 640px) {
+    .list,
+    .rows,
+    .rows > li {
+        display: block;
+    }
+
+    .rows-head {
+        display: none;
+    }
+
+    .row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-areas: "date venue" "title title";
+        padding: 7px 1.5ch 7px 2.5ch;
+    }
+
+    .row > span {
+        padding: 0 !important;
+    }
+
+    .c-date {
+        grid-area: date;
+    }
+
+    .c-title {
+        grid-area: title;
+    }
+
+    .c-venue {
+        grid-area: venue;
+        padding-left: 2ch !important;
+    }
+
+    a.row:focus::before {
+        top: 7px;
+        left: 4px;
+    }
+}
+
+/* ---- PDF ---- */
+
+.pdf {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 3px;
+    background: var(--bg0);
+}
+
+/* ---- Markdown posts: terminal-style rendering (heading colours as in Everforest's vim theme) ---- */
+
+.md {
+    max-width: 82ch;
+    margin: 0 auto;
+    padding: 6px 2.5ch 28px;
+    font-size: 14px;
+    line-height: 1.7;
+    overflow-wrap: break-word;
+}
+
+.md > :first-child {
+    margin-top: 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+    margin: 1.8em 0 0.6em;
+    font-size: 1em;
+    line-height: 1.4;
+}
+
+.md h1 {
+    font-size: 1.2em;
+}
+
+.md h1::before {
+    content: "# ";
+}
+
+.md h2::before {
+    content: "## ";
+}
+
+.md h3::before {
+    content: "### ";
+}
+
+.md h4::before {
+    content: "#### ";
+}
+
+.md h5::before {
+    content: "##### ";
+}
+
+.md h6::before {
+    content: "###### ";
+}
+
+.md h1::before,
+.md h2::before,
+.md h3::before,
+.md h4::before,
+.md h5::before,
+.md h6::before {
+    color: var(--grey0);
+    font-weight: 400;
+}
+
+.md h1 {
+    color: var(--red);
+}
+
+.md h2 {
+    color: var(--orange);
+}
+
+.md h3 {
+    color: var(--yellow);
+}
+
+.md h4 {
+    color: var(--green);
+}
+
+.md h5 {
+    color: var(--blue);
+}
+
+.md h6 {
+    color: var(--purple);
+}
+
+.md-date {
+    margin: -0.3em 0 2em;
+    color: var(--grey1);
+    font-size: 12.5px;
+}
+
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md .md-code,
+.md .md-table {
+    margin: 0 0 1.1em;
+}
+
+.md a {
+    color: var(--blue);
+    text-underline-offset: 3px;
+}
+
+.md a:hover {
+    color: var(--aqua);
+}
+
+.md strong {
+    font-weight: 700;
+}
+
+.md del {
+    color: var(--grey1);
+}
+
+.md code {
+    padding: 0.1em 0.5ch;
+    border-radius: 3px;
+    background: var(--bg1);
+    color: var(--green);
+    font-size: 0.93em;
+}
+
+/* Code blocks are panes too: a border, with the language set into it. */
+.md-code {
+    position: relative;
+    border: 1px solid var(--bg3);
+    border-radius: 5px;
+}
+
+.md-code[data-lang]::before {
+    content: attr(data-lang);
+    position: absolute;
+    top: 0;
+    left: 1.5ch;
+    padding: 0 0.6ch;
+    background: var(--bg-dim);
+    color: var(--grey1);
+    font-size: 11.5px;
+    line-height: 1;
+    transform: translateY(-50%);
+}
+
+.md pre {
+    margin: 0;
+    padding: 12px 2ch;
+    overflow-x: auto;
+    line-height: 1.55;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg3) transparent;
+}
+
+.md pre code {
+    padding: 0;
+    background: none;
+    color: var(--fg);
+    font-size: 13px;
+}
+
+.md blockquote {
+    padding-left: 2ch;
+    border-left: 2px solid var(--bg4);
+    color: var(--grey2);
+}
+
+.md ul,
+.md ol {
+    padding-left: 3ch;
+}
+
+.md ul {
+    list-style-type: "- ";
+}
+
+.md li::marker {
+    color: var(--accent);
+}
+
+.md li > ul,
+.md li > ol {
+    margin-bottom: 0;
+}
+
+.md .md-task-item {
+    list-style: none;
+}
+
+.md-task {
+    color: var(--accent);
+}
+
+.md hr {
+    height: 1px;
+    margin: 2em 0;
+    border: 0;
+    background: var(--bg3);
+}
+
+.md img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+}
+
+.md-table {
+    overflow-x: auto;
+}
+
+.md table {
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.md th,
+.md td {
+    padding: 4px 1.5ch;
+    border: 1px solid var(--bg3);
+}
+
+.md th {
+    color: var(--accent);
+    text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .win {
+        animation: none;
     }
 }

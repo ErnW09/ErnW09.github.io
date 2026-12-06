@@ -1,0 +1,7 @@
+# One post per line; the site sorts by date, newest first.
+# date: YYYY-MM-DD (or YYYY-MM / YYYY); quote a field that contains a comma: "Title, with comma"
+# markdown: path relative to this file, e.g. posts/hello.md -> content/blog/posts/hello.md
+# Lines starting with # are ignored. Example:
+# 2026-12-05,Hello world,posts/hello-world.md
+date,title,markdown
+2026-12-05, About Me, posts/about_me.md

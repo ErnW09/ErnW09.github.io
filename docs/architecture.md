@@ -4,9 +4,12 @@
 
 ## At a glance
 
-- **No build step.** Plain HTML, CSS and five classic scripts loaded with `defer`.
+- **No build step.** Plain HTML, CSS and seven classic scripts loaded with `defer`.
 - **One shared namespace.** Every module attaches to `window.Ygg`; no imports, no bundler.
-  Classic scripts (rather than ES modules) also keep `file://` previews working.
+  Classic scripts (rather than ES modules) also keep `file://` previews of the scene
+  working (the windows' content needs http, see [pages.md](pages.md)).
+- **Content is data.** Pages read PDFs, Markdown and CSV lists from `content/` at
+  runtime, so adding a paper or post needs no code change.
 - **Procedural and deterministic.** The tree and the pane circuits are generated at
   page load from fixed seeds (~20 ms), so every visitor sees the same artwork and no
   geometry is shipped as data or images.
@@ -22,7 +25,9 @@
 | `js/circuit.js` | `Ygg.buildTree`, `Ygg.rng`, `Ygg.path` | Tree generator; seeded PRNG; polyline measuring / stroking | none |
 | `js/chip.js` | `Ygg.chip` | Package geometry, pane styling, leads, usage meters, activity | `Ygg.theme` |
 | `js/panes.js` | `Ygg.panes` | Dense circuitry in panes, hidden names, pane pulses, hover light | `Ygg.theme`, `Ygg.rng`, `Ygg.path`, `Ygg.chip.panes` |
-| `js/landing.js` | (none, IIFE) | Builds everything, owns the canvases, camera, loop, tree signals, hover, statusline | all of the above |
+| `js/markdown.js` | `Ygg.markdown` | Markdown → HTML for blog posts | none |
+| `js/pages.js` | `Ygg.pages` | Windows over the scene: hash routes, CSV lists, PDF and post views | `Ygg.markdown` |
+| `js/landing.js` | (none, IIFE) | Builds everything, owns the canvases, camera, loop, tree signals, hover, clicks, statusline | all of the above |
 
 ```mermaid
 graph LR
@@ -34,15 +39,19 @@ graph LR
   chip --> landing
   panes --> landing
   theme --> landing
+  markdown[markdown.js<br/>Ygg.markdown] --> pages[pages.js<br/>Ygg.pages]
+  pages --> landing
 ```
 
 The script order in `index.html` must respect these arrows: `theme`, `circuit`,
-`chip`, `panes`, `landing`.
+`chip`, `panes`, `markdown`, `pages`, `landing`. (`landing` only calls `Ygg.pages.path()`
+at runtime, but loading `pages` first keeps the rule simple.)
 
 ## Page structure
 
 ```html
-<main>
+<main>                                       <!-- made inert while a window is open -->
+  <nav class="nav" id="nav"></nav>           <!-- hidden links behind the nav panes (landing.js) -->
   <section class="hero" id="hero">          <!-- 400vh tall: provides the scroll distance -->
     <div class="stage">                      <!-- position: sticky; fills the viewport -->
       <canvas id="circuit"></canvas>         <!-- base layer: static artwork -->
@@ -50,6 +59,9 @@ The script order in `index.html` must respect these arrows: `theme`, `circuit`,
     </div>
   </section>
 </main>
+<div class="overlay" id="overlay" hidden>    <!-- the window (pages.js), above the stage -->
+  <section class="win" role="dialog">…</section>
+</div>
 <footer class="statusline">…</footer>       <!-- fixed, vim/lualine style -->
 ```
 
@@ -201,14 +213,18 @@ circuitry(p) = smoothstep(clamp((p − 0.35) / 0.35, 0, 1))   // 0 until 35%, 1 
    the next tap elsewhere.
 2. Each frame `updateHover(s)` converts the pointer to world space and asks
    `Ygg.panes.hit(x, y)` for the nav pane under it (whole pane rectangle).
-3. On change it calls `Ygg.panes.setHover(board)` and toggles `cursor: pointer`.
-4. `updateStatus` shows `~/<page>` in the statusline path while a pane is hovered.
+3. If no pane is under the pointer but a nav link has keyboard focus, that link's pane
+   is used instead.
+4. On change it calls `Ygg.panes.setHover(board)`, and toggles `cursor: pointer` for
+   panes that have an `href`.
+5. `updateStatus` shows `~/<page>` in the statusline path while a pane is hovered.
 
 Because hit-testing runs every frame against the current camera, hover stays correct
 while the page is zooming under a stationary mouse.
 
-Clicking does nothing yet; redirects are deliberately deferred (see
-[nav-panes.md](nav-panes.md#pending-navigation)).
+A `click` on the stage hit-tests the same way (`boardAt`) and clicks the pane's hidden
+link; on touch, only a tap on the already lit pane does. See
+[nav-panes.md](nav-panes.md#navigation).
 
 ## Statusline
 
@@ -217,7 +233,7 @@ Clicking does nothing yet; redirects are deliberately deferred (see
 | Segment | Content |
 | --- | --- |
 | `#sl-mode` | `ZOOM` while progress is still easing toward the scroll target, else `NORMAL`; also sets `body[data-mode]`, which recolours mode + position green ↔ yellow |
-| `#sl-path` | `~/yggdrasil`, or `~/resume`, `~/github`, … while a nav pane is hovered |
+| `#sl-path` | The open window's route (`~/blog/hello-world`, from `Ygg.pages.path()`); else `~/resume`, `~/github`, … while a nav pane is hovered; else `~/yggdrasil` |
 | `#sl-hint` | `scroll ↓`, fades out over the first 4% of progress |
 | `#sl-zoom` | `s / s0`, e.g. `1.00x` → `3.76x` |
 | `#sl-pos` | vim-style `Top` / `NN%` / `Bot` |
@@ -252,6 +268,9 @@ Clicking does nothing yet; redirects are deliberately deferred (see
 - Both canvases are `aria-hidden`; the hero section has a descriptive `aria-label`.
 - `prefers-reduced-motion`: no intro, no zoom easing (the camera follows the scroll
   directly), far fewer tree pulses (1.4/s, at most 6), and a quieter chip.
-- **Gap:** the nav panes are canvas-only and not keyboard reachable yet. When
-  redirects are added, they should be backed by real `<a>` links (see
-  [development.md](development.md#known-limitations-and-next-steps)).
+- Each nav pane is backed by a real, visually hidden link in `<nav id="nav">`, so the
+  pages are reachable by keyboard, screen readers and crawlers. Focusing one zooms the
+  camera in and lights its pane, which is the visible focus indicator.
+- Windows are `role="dialog"` with `aria-modal`; while one is open the page behind it
+  is `inert`, Esc closes it, and focus returns to where it was. See
+  [pages.md](pages.md#the-window).
